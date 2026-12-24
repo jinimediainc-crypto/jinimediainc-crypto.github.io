@@ -121,10 +121,16 @@ export function openSheet({ title, body, wide = false, onClose } = {}) {
   document.addEventListener('keydown', onKey);
   wrap.querySelector('.sheet-backdrop').onclick = close;
   wrap.querySelector('[data-close]').onclick = close;
+  wrap._close = close;
   const el = wrap.querySelector('.sheet-body');
   const first = el.querySelector('input:not([type=hidden]):not([readonly]), select, textarea');
   if (first && window.matchMedia('(pointer:fine)').matches) setTimeout(() => first.focus(), 50);
   return { el, close };
+}
+
+// Close every open sheet (used when the screen changes, e.g. phone Back gesture).
+export function closeAllSheets() {
+  [...document.querySelectorAll('#sheet-root .sheet-wrap')].forEach((w) => (w._close ? w._close() : w.remove()));
 }
 
 export function confirmDialog(message, { ok = 'Yes', cancel = 'Cancel', danger = false } = {}) {

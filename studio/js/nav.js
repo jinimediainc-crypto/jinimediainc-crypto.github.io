@@ -1,3 +1,4 @@
+import { closeAllSheets } from './util.js';
 // Tiny hash router shared by all views.
 const routes = [];
 let current = null;
@@ -39,6 +40,7 @@ export function render({ keepScroll = false } = {}) {
     if (m) { match = r; r.keys.forEach((k, i) => (params[k] = decodeURIComponent(m[i + 1]))); break; }
   }
   if (!match) { go('home', { replace: true }); return; }
+  closeAllSheets();
   const el = document.getElementById('view');
   const scroll = keepScroll ? window.scrollY : 0;
   if (cleanup) { try { cleanup(); } catch {} cleanup = null; }

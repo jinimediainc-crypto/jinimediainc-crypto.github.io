@@ -38,9 +38,9 @@ export function hrView(ctx) {
     const l = get('leaves', b.dataset.approve);
     upsert('leaves', { ...l, status: b.dataset.to });
     toast(b.dataset.to === 'approved' ? 'Leave approved' : 'Leave rejected');
+    refresh();
     const s = get('staff', l.staffId);
     if (s?.phone) confirmDialog(`Tell ${s.name} on WhatsApp?`, { ok: 'Send', cancel: 'No' }).then((y) => y && openLink(waLink(s.phone, `Hi ${s.name}, your leave from ${fmtDate(l.from)} to ${fmtDate(l.to)} is ${b.dataset.to}. – ${db.settings.studioName}`)));
-    refresh();
   }));
   // payroll tab
   ctx.el.querySelectorAll('[data-pay]').forEach((b) => (b.onclick = () => paySheet(get('staff', b.dataset.pay), ym)));
