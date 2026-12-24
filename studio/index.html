@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Studio Desk</title>
+  <meta name="description" content="Bookings, time blocking, WhatsApp alerts, payments, Tally-style accounts, HR & payroll for baby and kids photo studios.">
+  <meta name="theme-color" content="#8E3B6B">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Studio Desk">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="app">
+    <aside class="sidebar" aria-label="Main">
+      <div class="brand"><img src="icons/icon-192.png" alt="" width="36" height="36"><div><strong id="brand-name">Studio Desk</strong><small>Studio manager</small></div></div>
+      <nav>
+        <a href="#/home" data-nav="home"><span>🏠</span>Home</a>
+        <a href="#/calendar" data-nav="calendar"><span>📅</span>Calendar</a>
+        <a href="#/bookings" data-nav="bookings"><span>📸</span>Bookings</a>
+        <a href="#/customers" data-nav="customers"><span>👶</span>Customers</a>
+        <a href="#/packages" data-nav="packages"><span>🎁</span>Packages</a>
+        <a href="#/accounts" data-nav="accounts"><span>📒</span>Accounts</a>
+        <a href="#/hr" data-nav="hr"><span>👥</span>HR &amp; Payroll</a>
+        <a href="#/settings" data-nav="settings"><span>⚙️</span>Settings</a>
+        <a href="#/help" data-nav="help"><span>❓</span>Guide</a>
+      </nav>
+      <a class="btn btn-primary btn-block" href="#/bookings/new">＋ New booking</a>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <button id="back-btn" class="icon-btn" aria-label="Back" hidden>‹</button>
+        <h1 id="title">Studio Desk</h1>
+        <div id="top-actions" class="top-actions"></div>
+      </header>
+      <main id="view" tabindex="-1"><div class="loading">Loading…</div></main>
+    </div>
+
+    <nav class="tabbar" aria-label="Main">
+      <a href="#/home" data-nav="home"><span>🏠</span>Home</a>
+      <a href="#/calendar" data-nav="calendar"><span>📅</span>Calendar</a>
+      <a href="#/bookings/new" class="tab-fab" aria-label="New booking"><span>＋</span></a>
+      <a href="#/bookings" data-nav="bookings"><span>📸</span>Bookings</a>
+      <a href="#/more" data-nav="more"><span>☰</span>More</a>
+    </nav>
+  </div>
+
+  <div id="sheet-root"></div>
+  <div id="toast-root" aria-live="polite"></div>
+  <div id="overlay-root"></div>
+
+  <noscript>Studio Desk needs JavaScript enabled.</noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
