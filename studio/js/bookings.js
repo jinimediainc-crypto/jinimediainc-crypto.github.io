@@ -2,6 +2,8 @@
 import { db, upsert, remove, get, uid } from './store.js';
 import { round2, todayStr, addDays, num } from './util.js';
 import { L, customerLedger, modeLedger, postVoucher, removeVoucher } from './accounts.js';
+import { need, audit } from './auth.js';
+import { emit } from './events.js';
 
 export const STATUS = {
   tentative: { label: 'Tentative', cls: 'st-tentative' },
@@ -113,12 +115,16 @@ export function syncSalesVoucher(b) {
 }
 
 export function saveBooking(b) {
-  if (!b.no) b.no = nextBookingNo();
+  const isNew = !b.no;
+  if (isNew) b.no = nextBookingNo();
   syncSalesVoucher(b);
-  return upsert('bookings', b);
+  const saved = upsert('bookings', b);
+  if (isNew) audit('booking.create', `${b.no} · ${b.pkgName} · ${b.date} ${b.start}`, b.id);
+  return saved;
 }
 
 export function addPayment(b, { amount, mode = 'cash', date = todayStr(), ref = '', note = '' }) {
+  need('payments.receive');
   amount = round2(num(amount));
   if (amount <= 0) throw new Error('Enter an amount');
   const p = { id: uid(), amount, mode, date, ref, note };
@@ -133,18 +139,24 @@ export function addPayment(b, { amount, mode = 'cash', date = todayStr(), ref = 
   p.voucherId = v.id;
   b.payments = [...(b.payments || []), p];
   upsert('bookings', b);
+  audit('payment.add', `${b.no} · ₹${amount} ${mode}${ref ? ' · ' + ref : ''}`, b.id);
+  emit('payment.added', { booking: b, payment: p });
   return p;
 }
 
 export function deletePayment(b, paymentId) {
   const p = (b.payments || []).find((x) => x.id === paymentId);
   if (!p) return;
+  need('payments.delete');
   removeVoucher(p.voucherId);
   b.payments = b.payments.filter((x) => x.id !== paymentId);
   upsert('bookings', b);
+  audit('payment.delete', `${b.no} · ₹${p.amount} ${p.mode} (${p.date})`, b.id);
 }
 
 export function setStatus(b, status) {
+  const prev = b.status;
+  need(['cancelled', 'noshow'].includes(status) || ['cancelled', 'noshow'].includes(prev) ? 'bookings.delete' : 'bookings.status');
   const wasLive = !['cancelled', 'noshow'].includes(b.status);
   const nowDead = status === 'cancelled' || status === 'noshow';
   // A monthly plan's price sits on its first live session; if that session is dropped, move it on.
@@ -159,9 +171,13 @@ export function setStatus(b, status) {
   if (status === 'shot' && !b.editingDue) b.editingDue = addDays(todayStr(), Number(db.settings.editingDays) || 3);
   if (status === 'delivered') b.deliveredAt = todayStr();
   saveBooking(b);
+  audit('booking.status', `${b.no}: ${STATUS[prev]?.label || prev} → ${STATUS[status]?.label || status}`, b.id);
+  emit(`status.${status}`, { booking: b, prev });
 }
 
 export function deleteBooking(b) {
+  need('bookings.delete');
+  audit('booking.delete', `${b.no} · ${b.pkgName} · ${b.date}`, b.id);
   removeVoucher(b.salesVoucherId);
   (b.payments || []).forEach((p) => removeVoucher(p.voucherId));
   remove('bookings', b.id);

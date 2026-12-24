@@ -4,6 +4,7 @@ import { GROUPS, NATURE_LABEL, VOUCHER_TYPES, ledgerName, natureOf, postVoucher,
 import { waLink, openLink } from '../notify.js';
 import { expenseSheet } from './common.js';
 import { go, refresh } from '../nav.js';
+import { can, audit } from '../auth.js';
 
 const drcr = (bal) => (Math.abs(bal) < 0.005 ? fmtMoney(0) : `${fmtMoney(Math.abs(bal))} ${bal > 0 ? 'Dr' : 'Cr'}`);
 const isCashBank = (l) => l.group === 'Cash-in-Hand' || l.group === 'Bank Accounts';
@@ -41,7 +42,7 @@ function shortcuts(ctx) {
   const onKey = (e) => {
     if (document.querySelector('.sheet-wrap')) return;
     const map = { F4: 'Contra', F5: 'Payment', F6: 'Receipt', F7: 'Journal', F8: 'Sales' };
-    if (map[e.key]) { e.preventDefault(); voucherSheet(map[e.key]); }
+    if (map[e.key] && can('accounts.edit')) { e.preventDefault(); voucherSheet(map[e.key]); }
   };
   document.addEventListener('keydown', onKey);
   return () => document.removeEventListener('keydown', onKey);
@@ -70,9 +71,9 @@ export function accountsHome(ctx) {
       <a class="kpi" href="#/accounts/outstanding"><small>To collect</small><b class="${due > 0 ? 'danger-t' : ''}">${fmtMoney(due)}</b></a>
       <a class="kpi" href="#/accounts/pl"><small>Profit this month</small><b class="${pl.net >= 0 ? 'ok' : 'danger-t'}">${fmtMoney(pl.net)}</b><small>Income ${fmtMoney(pl.totalIncome)} · Exp ${fmtMoney(pl.totalExpense)}</small></a>
     </div>
-    <div class="section-title">Vouchers</div>
-    <div class="menu-grid">${tiles.map(([t, i, d, k]) => `<button class="menu-tile" data-v="${t}"><span class="ico">${i}</span><b>${t}</b><small class="muted">${d}</small><span class="kbd">${k}</span></button>`).join('')}
-      <button class="menu-tile" data-exp><span class="ico">🧾</span><b>Quick expense</b><small class="muted">Rent, props, lab…</small></button></div>
+    ${can('accounts.edit') || can('expenses.add') ? `<div class="section-title">Vouchers</div>
+    <div class="menu-grid">${can('accounts.edit') ? tiles.map(([t, i, d, k]) => `<button class="menu-tile" data-v="${t}"><span class="ico">${i}</span><b>${t}</b><small class="muted">${d}</small><span class="kbd">${k}</span></button>`).join('') : ''}
+      ${can('expenses.add') ? '<button class="menu-tile" data-exp><span class="ico">🧾</span><b>Quick expense</b><small class="muted">Rent, props, lab…</small></button>' : ''}</div>` : ''}
     <div class="section-title">Reports</div>
     <div class="menu-grid">${reports.map(([h, i, t, d]) => `<a class="menu-tile" href="#/${h}"><span class="ico">${i}</span><b>${t}</b><small class="muted">${d}</small></a>`).join('')}</div>
     <div class="card card-flush"><div class="card-head"><h3>Recent entries</h3><a class="btn btn-sm btn-ghost" href="#/accounts/daybook">Day Book ›</a></div>
@@ -80,7 +81,7 @@ export function accountsHome(ctx) {
     <p class="muted">💡 Bookings post <b>Sales</b> vouchers and payments post <b>Receipt</b> vouchers automatically. Salary payments post <b>Payment</b> vouchers. Keyboard: F4–F8 like Tally.</p>
   </div>`;
   ctx.el.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => voucherSheet(b.dataset.v)));
-  ctx.el.querySelector('[data-exp]').onclick = () => expenseSheet();
+  ctx.el.querySelector('[data-exp]') && (ctx.el.querySelector('[data-exp]').onclick = () => expenseSheet());
   wireVoucherRows(ctx.el);
   return shortcuts(ctx);
 }
@@ -118,8 +119,8 @@ export function dayBook(ctx) {
 
 // ---------- ledgers ----------
 export function ledgersList(ctx) {
-  const actions = ctx.title('Ledgers', { back: true, actions: `<button class="btn btn-sm btn-primary" data-add>＋ Ledger</button>` });
-  actions.querySelector('[data-add]').onclick = () => ledgerSheet();
+  const actions = ctx.title('Ledgers', { back: true, actions: can('accounts.edit') ? `<button class="btn btn-sm btn-primary" data-add>＋ Ledger</button>` : '' });
+  actions.querySelector('[data-add]') && (actions.querySelector('[data-add]').onclick = () => ledgerSheet());
   const byNature = { A: [], L: [], I: [], E: [] };
   db.ledgers.forEach((l) => byNature[natureOf(l)].push({ l, bal: ledgerBalance(l.id, { to: todayStr() }) }));
   ctx.el.innerHTML = `<div class="stack">${Object.entries(byNature).map(([n, rows]) => {
@@ -137,8 +138,8 @@ export function ledgerView(ctx) {
   if (!l) { ctx.title('Ledger', { back: true }); ctx.el.innerHTML = emptyState('🤷', 'Ledger not found'); return; }
   const f = fy();
   const from = ctx.query.from || f.from, to = ctx.query.to || todayStr();
-  const actions = ctx.title(l.name, { back: true, actions: `<button class="btn btn-sm btn-ghost" data-edit>Edit</button>` });
-  actions.querySelector('[data-edit]').onclick = () => ledgerSheet(l);
+  const actions = ctx.title(l.name, { back: true, actions: can('accounts.edit') ? `<button class="btn btn-sm btn-ghost" data-edit>Edit</button>` : '' });
+  actions.querySelector('[data-edit]') && (actions.querySelector('[data-edit]').onclick = () => ledgerSheet(l));
   const st = ledgerStatement(l.id, from, to);
   const cust = l.customerId && get('customers', l.customerId);
   ctx.el.innerHTML = `<div class="stack">
@@ -227,7 +228,7 @@ export function voucherSheet(type, v = null) {
     const lines = drSideIsA
       ? [{ ledgerId: d.a, dr: d.amount }, { ledgerId: d.b, cr: d.amount }]
       : [{ ledgerId: d.b, dr: d.amount }, { ledgerId: d.a, cr: d.amount }];
-    try { postVoucher({ ...(v || {}), type, date: d.date, narration: d.narration, lines }); sh.close(); toast(`${type} saved`); refresh(); }
+    try { const sv = postVoucher({ ...(v || {}), type, date: d.date, narration: d.narration, lines }); audit(v ? 'voucher.edit' : 'voucher.create', `${type} #${sv.no} · ₹${d.amount} · ${d.narration || ''}`, sv.id); sh.close(); toast(`${type} saved`); refresh(); }
     catch (err) { toast(err.message, 'err'); }
   };
 }
@@ -260,7 +261,7 @@ function journalSheet(v = null) {
   sh.el.querySelector('form').onsubmit = (e) => {
     e.preventDefault();
     const f = e.target;
-    try { postVoucher({ ...(v || {}), type: v?.type || 'Journal', date: f.date.value, narration: f.narration.value, lines }); sh.close(); toast('Voucher saved'); refresh(); }
+    try { const sv = postVoucher({ ...(v || {}), type: v?.type || 'Journal', date: f.date.value, narration: f.narration.value, lines }); audit(v ? 'voucher.edit' : 'voucher.create', `${sv.type} #${sv.no} · ₹${voucherTotal(sv)}`, sv.id); sh.close(); toast('Voucher saved'); refresh(); }
     catch (err) { toast(err.message, 'err'); }
   };
 }
@@ -274,13 +275,13 @@ export function voucherView(v) {
     ${v.lines.map((l) => `<tr><td>${esc(ledgerName(l.ledgerId))}</td><td class="num">${l.dr ? fmtMoney(l.dr) : ''}</td><td class="num">${l.cr ? fmtMoney(l.cr) : ''}</td></tr>`).join('')}
     </tbody><tfoot><tr><td>Total</td><td class="num">${fmtMoney(voucherTotal(v))}</td><td class="num">${fmtMoney(voucherTotal(v))}</td></tr></tfoot></table></div>
     ${v.auto ? `<div class="alert alert-info" style="margin-top:12px">Created automatically${booking ? ` from booking <a href="#/booking/${booking.id}">${esc(booking.no)}</a>` : v.ref?.payrollId ? ' from payroll' : ''}. Change it there to keep everything in sync.</div>` : ''}
-    <div class="btn-row">${v.auto ? (booking ? `<a class="btn btn-primary" href="#/booking/${booking.id}">Open booking</a>` : '') : `<button class="btn btn-danger-ghost" data-del>Delete</button><span class="spacer"></span><button class="btn btn-primary" data-edit>Edit</button>`}</div>` });
+    <div class="btn-row">${v.auto ? (booking ? `<a class="btn btn-primary" href="#/booking/${booking.id}">Open booking</a>` : '') : can('accounts.edit') ? `<button class="btn btn-danger-ghost" data-del>Delete</button><span class="spacer"></span><button class="btn btn-primary" data-edit>Edit</button>` : ''}</div>` });
   sh.el.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => sh.close()));
   const ed = sh.el.querySelector('[data-edit]');
   if (ed) ed.onclick = () => { sh.close(); voucherSheet(v.type, v); };
   const del = sh.el.querySelector('[data-del]');
   if (del) del.onclick = async () => {
-    if (await confirmDialog(`Delete ${v.type} voucher #${v.no}?`, { ok: 'Delete', danger: true })) { removeVoucher(v.id); sh.close(); toast('Deleted'); refresh(); }
+    if (await confirmDialog(`Delete ${v.type} voucher #${v.no}?`, { ok: 'Delete', danger: true })) { removeVoucher(v.id); audit('voucher.delete', `${v.type} #${v.no} · ₹${voucherTotal(v)} · ${v.narration || ''}`, v.id); sh.close(); toast('Deleted'); refresh(); }
   };
 }
 

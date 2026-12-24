@@ -3,7 +3,9 @@ import { esc, fmtMoney, fmtTime, fmtDate, todayStr, addMonths, toMin, fromMin, n
 import { PACKAGE_TYPES, packageAvailableOn, pricingFromPackage, computeAmounts, saveBooking, addPayment, findOrCreateCustomer } from '../bookings.js';
 import { slotsFor, findConflicts, staffOnLeave } from '../schedule.js';
 import { PAY_MODES } from '../accounts.js';
-import { notifySheet, initials } from './common.js';
+import { initials } from './common.js';
+import { emit } from '../events.js';
+import { can } from '../auth.js';
 import { go } from '../nav.js';
 
 const DURATIONS = [30, 45, 60, 75, 90, 120, 150, 180, 240];
@@ -65,7 +67,7 @@ export function bookingForm(ctx) {
       <div class="stack">
         <div class="card"><div class="card-head"><h3>👤 Customer</h3>${editing ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-paste>📋 Paste request</button>'}</div><div data-cust></div></div>
 
-        <div class="card"><div class="card-head"><h3>🎁 Package</h3><a class="btn btn-ghost btn-sm" href="#/packages">Manage</a></div>
+        <div class="card"><div class="card-head"><h3>🎁 Package</h3>${can('packages.manage') ? '<a class="btn btn-ghost btn-sm" href="#/packages">Manage</a>' : ''}</div>
           <div class="form">
             <label class="field"><span>Package</span><select name="packageId" data-pkg></select></label>
             <div class="muted" data-pkginfo></div>
@@ -98,9 +100,9 @@ export function bookingForm(ctx) {
           </div>
         </div>
 
-        <div class="card"><div class="card-head"><h3>💰 Amount</h3></div>
+        <div class="card ${can('amounts.view') ? '' : 'hidden'}"><div class="card-head"><h3>💰 Amount</h3></div>
           <div class="summary-box" data-summary></div>
-          ${editing ? '' : `<div class="form" style="margin-top:12px">
+          ${editing || !can('payments.receive') ? '' : `<div class="form" style="margin-top:12px">
             <div class="grid-2">
               <label class="field"><span>Advance received now</span><input type="number" name="advance" min="0" inputmode="decimal" placeholder="0" value="${esc(st.advance)}"></label>
               <label class="field"><span>Mode</span><select name="advanceMode">${options(PAY_MODES, st.advanceMode)}</select></label>
@@ -321,8 +323,8 @@ export function bookingForm(ctx) {
       const moved = editing.date !== st.date || editing.start !== st.start;
       const saved = saveBooking(base);
       toast('Booking updated');
+      if (moved) emit('booking.rescheduled', { booking: saved });
       go(`booking/${saved.id}`, { replace: true });
-      if (moved) notifySheet(saved, { kind: 'confirm', title: 'Rescheduled – inform everyone' });
       return;
     }
 
@@ -343,12 +345,12 @@ export function bookingForm(ctx) {
       created.push(saveBooking(b));
     }
     const first = created[0];
+    emit('booking.created', { booking: first, series: created });
     const adv = num(f.advance?.value);
     if (adv > 0) addPayment(first, { amount: adv, mode: f.advanceMode.value, note: 'Advance' });
     toast(seriesN > 1 ? `${seriesN} sessions booked 🎉` : 'Booking saved 🎉');
     if (clashes.length) setTimeout(() => toast(`Check clashes on: ${clashes.join(', ')}`, 'err', 6000), 800);
     go(`booking/${first.id}`, { replace: true });
-    notifySheet(first, { kind: 'confirm', title: 'Booking saved ✓ – notify' });
   };
 }
 

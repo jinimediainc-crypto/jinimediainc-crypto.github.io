@@ -1,8 +1,16 @@
-import { closeAllSheets } from './util.js';
+import { closeAllSheets, esc } from './util.js';
+import { can, rbacOn, currentUser, currentRole } from './auth.js';
+import { pendingItems, failedItems, isAuto } from './messaging.js';
 // Tiny hash router shared by all views.
 const routes = [];
 let current = null;
 let cleanup = null;
+const afterRender = [];
+// Run fn once the next screen has rendered (or soon, if nothing navigates).
+export function afterNextRender(fn) {
+  afterRender.push(fn);
+  setTimeout(() => { const i = afterRender.indexOf(fn); if (i >= 0) { afterRender.splice(i, 1); fn(); } }, 700);
+}
 let depth = 0; // in-app forward navigations, so Back never leaves the app
 
 export function route(pattern, handler, meta = {}) {
@@ -60,10 +68,30 @@ export function render({ keepScroll = false } = {}) {
       return a;
     },
   };
+  applyAccess();
   el.innerHTML = '';
+  const perms = [].concat(match.meta.perm || []);
+  if (perms.length && !perms.some(can)) {
+    ctx.title('No access', { back: true });
+    el.innerHTML = `<div class="empty"><div class="empty-icon">🔒</div><h3>You don’t have access to this</h3><p>Ask the owner to give your role permission in Settings → Team & roles.</p><a class="btn btn-primary" href="#/home">Go home</a></div>`;
+    return;
+  }
   const res = match.handler(ctx);
   if (typeof res === 'function') cleanup = res;
   window.scrollTo(0, scroll);
+  afterRender.splice(0).forEach((fn) => setTimeout(fn, 0));
 }
 
 export const currentRoute = () => current;
+
+// Show/hide navigation by permission and refresh the signed-in user chip.
+export function applyAccess() {
+  document.querySelectorAll('[data-perm]').forEach((n) => { n.hidden = !n.dataset.perm.split(' ').some(can); });
+  const n = isAuto() ? failedItems().length : pendingItems().filter((m) => m.dueAt <= Date.now()).length;
+  document.querySelectorAll('[data-msgcount]').forEach((b) => { b.hidden = !n || !can('customers.contact'); b.textContent = n; });
+  const u = currentUser();
+  document.querySelectorAll('[data-userchip]').forEach((chip) => {
+    chip.hidden = !(rbacOn() && u);
+    if (u) chip.innerHTML = `<span class="avatar">${esc(u.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span><span class="uc-text"><b>${esc(u.name)}</b><small>${esc(currentRole()?.name || '')}</small></span>`;
+  });
+}

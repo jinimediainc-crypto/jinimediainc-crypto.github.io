@@ -2,6 +2,7 @@
 import { db, upsert, remove, get } from './store.js';
 import { monthStart, monthEnd, daysInMonth, parseDate, todayStr, round2, num } from './util.js';
 import { L, modeLedger, postVoucher, removeVoucher, staffAdvanceLedger, ledgerBalance } from './accounts.js';
+import { need, audit } from './auth.js';
 
 export const LEAVE_TYPES = { paid: 'Paid leave', sick: 'Sick leave', unpaid: 'Unpaid (LOP)' };
 
@@ -50,6 +51,7 @@ export function computePayroll(staff, ym, { bonus = 0, advanceDeduction = 0 } = 
 export const payrollRecord = (staffId, ym) => db.payroll.find((p) => p.staffId === staffId && p.month === ym) || null;
 
 export function processPayroll(staff, ym, { bonus, advanceDeduction, mode = 'cash', date = todayStr() }) {
+  need('payroll.run');
   const c = computePayroll(staff, ym, { bonus, advanceDeduction });
   if (c.gross <= 0) throw new Error('Nothing to pay');
   const lines = [{ ledgerId: L('salary'), dr: c.gross }];
@@ -59,17 +61,22 @@ export function processPayroll(staff, ym, { bonus, advanceDeduction, mode = 'cas
   const v = postVoucher({ type: 'Payment', date, narration: `Salary ${ym} – ${staff.name}${c.lopDays ? ` (LOP ${c.lopDays} d)` : ''}`, lines, ref: { payrollId: rec.id }, auto: true });
   rec.voucherId = v.id;
   upsert('payroll', rec);
+  audit('payroll.pay', `${staff.name} · ${ym} · net ₹${c.net}`, rec.id);
   return rec;
 }
 
 export function undoPayroll(rec) {
+  need('payroll.run');
+  audit('payroll.undo', `${rec.month} · ₹${rec.net}`, rec.id);
   removeVoucher(rec.voucherId);
   remove('payroll', rec.id);
 }
 
 export function giveAdvance(staff, { amount, mode = 'cash', date = todayStr(), note = '' }) {
+  need('hr.manage');
   amount = num(amount);
   if (amount <= 0) throw new Error('Enter an amount');
+  audit('advance.give', `${staff.name} · ₹${amount}`, staff.id);
   return postVoucher({ type: 'Payment', date, narration: `Salary advance – ${staff.name}${note ? ` · ${note}` : ''}`, lines: [{ ledgerId: staffAdvanceLedger(staff.id), dr: amount }, { ledgerId: modeLedger(mode), cr: amount }] });
 }
 

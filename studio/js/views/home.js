@@ -1,12 +1,15 @@
 import { db, saveSettings } from '../store.js';
-import { esc, fmtTime, fmtMoney, fmtDate, todayStr, addDays, monthKey, monthStart, monthEnd, dayDiff, fmtDateShort, openSheet, toast, emptyState } from '../util.js';
-import { computeAmounts, activeFestivals, upcomingMilestones, customerOf, logNotification } from '../bookings.js';
+import { esc, fmtMoney, fmtDate, todayStr, addDays, monthKey, monthStart, monthEnd, dayDiff, fmtDateShort, toast, emptyState } from '../util.js';
+import { computeAmounts, activeFestivals, upcomingMilestones, customerOf } from '../bookings.js';
 import { receivables, customerCollections } from '../accounts.js';
 import { freeSlotCount, dayHours } from '../schedule.js';
-import { messageFor, waLink, openLink, fill, vars } from '../notify.js';
+import { waLink, openLink, fill, vars } from '../notify.js';
 import { bookingRow, blockSheet, expenseSheet } from './common.js';
 import { canPromptInstall, promptInstall, isStandalone, onInstallChange } from '../pwa.js';
 import { refresh } from '../nav.js';
+import { can, visibleBookings, isOwner, rbacOn, currentUser } from '../auth.js';
+import { pendingItems, failedItems, isAuto, queueNow } from '../messaging.js';
+import { sendNowSheet } from './messages.js';
 
 function greeting() {
   const h = new Date().getHours();
@@ -20,11 +23,13 @@ export function homeView(ctx) {
   const today = todayStr();
   const tomorrow = addDays(today, 1);
   const ym = monthKey(today);
-  ctx.title(s.studioName || 'Home', { actions: `<a class="btn btn-primary btn-sm" href="#/bookings/new">＋ Booking</a>` });
+  ctx.title(s.studioName || 'Home', { actions: can('bookings.create') ? `<a class="btn btn-primary btn-sm" href="#/bookings/new">＋ Booking</a>` : '' });
+  const P = { money: can('amounts.view'), contact: can('customers.contact'), create: can('bookings.create'), block: can('calendar.block'), expense: can('expenses.add'), accounts: can('accounts.view'), all: can('bookings.view_all'), owner: isOwner() || can('settings.manage') };
+  const mine = visibleBookings();
 
-  const todays = db.bookings.filter((b) => b.date === today && live(b)).sort((a, b) => a.start.localeCompare(b.start));
-  const tomorrows = db.bookings.filter((b) => b.date === tomorrow && live(b) && b.status !== 'delivered');
-  const editing = db.bookings.filter((b) => b.status === 'shot' || b.status === 'editing')
+  const todays = mine.filter((b) => b.date === today && live(b)).sort((a, b) => a.start.localeCompare(b.start));
+  const tomorrows = mine.filter((b) => b.date === tomorrow && live(b) && b.status !== 'delivered');
+  const editing = mine.filter((b) => b.status === 'shot' || b.status === 'editing')
     .sort((a, b) => (a.editingDue || a.date).localeCompare(b.editingDue || b.date));
   const monthBookings = db.bookings.filter((b) => monthKey(b.date) === ym && live(b));
   const bookedValue = monthBookings.reduce((sum, b) => sum + computeAmounts(b).total, 0);
@@ -32,9 +37,10 @@ export function homeView(ctx) {
   const due = receivables().filter((r) => r.bal > 0).reduce((sum, r) => sum + r.bal, 0);
   const hrs = dayHours(today);
   const free = hrs.open ? freeSlotCount(today) : 0;
-  const fests = activeFestivals(today);
-  const miles = upcomingMilestones(7);
-  const unpaidDone = db.bookings.filter((b) => ['shot', 'editing', 'delivered'].includes(b.status) && computeAmounts(b).balance > 0.5);
+  const fests = P.contact ? activeFestivals(today) : [];
+  const miles = P.contact ? upcomingMilestones(7) : [];
+  const msgWaiting = !P.contact ? 0 : isAuto() ? failedItems().length : pendingItems().filter((m) => m.dueAt <= Date.now()).length;
+  const unpaidDone = !P.money ? [] : mine.filter((b) => ['shot', 'editing', 'delivered'].includes(b.status) && computeAmounts(b).balance > 0.5);
 
   const checklist = [
     ['Studio profile & WhatsApp numbers', !!(s.ownerPhone && s.address), '#/settings?open=profile'],
@@ -47,20 +53,22 @@ export function homeView(ctx) {
     ['Take your first backup', !!s.lastBackup, '#/settings?open=backup'],
   ];
   const doneCount = checklist.filter((c) => c[1]).length;
-  const showChecklist = !s.checklistDismissed && doneCount < checklist.length;
-  const backupStale = (db.bookings.length > 0) && (!s.lastBackup || dayDiff(s.lastBackup.slice(0, 10), today) > 7);
+  const showChecklist = P.owner && !s.checklistDismissed && doneCount < checklist.length;
+  const backupStale = can('data.manage') && (db.bookings.length > 0) && (!s.lastBackup || dayDiff(s.lastBackup.slice(0, 10), today) > 7);
 
   ctx.el.innerHTML = `<div class="stack">
-    <div><h2 style="font-size:22px">${greeting()}${s.ownerName ? `, ${esc(s.ownerName.split(' ')[0])}` : ''} 👋</h2>
+    <div><h2 style="font-size:22px">${greeting()}${(rbacOn() && currentUser() ? currentUser().name : s.ownerName) ? `, ${esc((rbacOn() && currentUser() ? currentUser().name : s.ownerName).split(' ')[0])}` : ''} 👋</h2>
       <p class="muted">${esc(fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' }))} · ${hrs.open ? `${todays.length} shoot${todays.length === 1 ? '' : 's'} today, ${free} free slot${free === 1 ? '' : 's'}` : 'Studio closed today (weekly off)'}</p></div>
 
     <div data-install></div>
 
+    ${msgWaiting ? `<div class="banner"><span class="ico">💬</span><div class="spacer"><b>${msgWaiting} message${msgWaiting > 1 ? 's' : ''} ${isAuto() ? 'could not be sent' : 'waiting to be sent'}</b><div class="muted">${isAuto() ? 'Check the error and retry, or send on WhatsApp.' : 'Reminders & updates from your automation rules.'}</div></div><a class="btn btn-sm btn-primary" href="#/messages${isAuto() ? '?t=failed' : ''}">Open</a></div>` : ''}
+
     <div class="kpis">
-      <a class="kpi" href="#/calendar"><small>Today</small><b>${todays.length} shoot${todays.length === 1 ? '' : 's'}</b><small>${free} slots free</small></a>
-      <a class="kpi" href="#/bookings?f=month"><small>Booked this month</small><b>${fmtMoney(bookedValue)}</b><small>${monthBookings.length} bookings</small></a>
-      <a class="kpi" href="#/accounts/daybook"><small>Collected this month</small><b class="ok">${fmtMoney(collected)}</b><small>from customers</small></a>
-      <a class="kpi" href="#/accounts/outstanding"><small>To collect</small><b class="${due > 0 ? 'danger-t' : ''}">${fmtMoney(due)}</b><small>outstanding</small></a>
+      <a class="kpi" href="#/calendar"><small>Today</small><b>${todays.length} shoot${todays.length === 1 ? '' : 's'}</b><small>${P.all ? `${free} slots free` : 'assigned to you'}</small></a>
+      ${P.money ? `<a class="kpi" href="#/bookings?f=month"><small>Booked this month</small><b>${fmtMoney(bookedValue)}</b><small>${monthBookings.length} bookings</small></a>` : `<a class="kpi" href="#/bookings?f=editing"><small>Editing queue</small><b>${editing.length}</b><small>to deliver</small></a>`}
+      ${P.accounts ? `<a class="kpi" href="#/accounts/daybook"><small>Collected this month</small><b class="ok">${fmtMoney(collected)}</b><small>from customers</small></a>
+      <a class="kpi" href="#/accounts/outstanding"><small>To collect</small><b class="${due > 0 ? 'danger-t' : ''}">${fmtMoney(due)}</b><small>outstanding</small></a>` : ''}
     </div>
 
     ${showChecklist ? `<div class="card"><div class="card-head"><h3>🚀 Getting started (${doneCount}/${checklist.length})</h3><button class="btn btn-ghost btn-sm" data-dismiss>Hide</button></div>
@@ -69,15 +77,16 @@ export function homeView(ctx) {
     ${backupStale ? `<div class="banner"><span class="ico">💾</span><div class="spacer"><b>Back up your data</b><div class="muted">${s.lastBackup ? `Last backup ${esc(fmtDateShort(s.lastBackup.slice(0, 10)))}` : 'No backup yet'} – data lives on this device.</div></div><a class="btn btn-sm btn-primary" href="#/settings?open=backup">Backup</a></div>` : ''}
 
     <div class="row-wrap">
-      <a class="btn btn-soft btn-sm" href="#/bookings/new">📸 New booking</a>
-      <button class="btn btn-soft btn-sm" data-block>⛔ Block time</button>
-      <button class="btn btn-soft btn-sm" data-expense>💸 Add expense</button>
-      <a class="btn btn-soft btn-sm" href="#/accounts">📒 Accounts</a>
+      ${P.create ? '<a class="btn btn-soft btn-sm" href="#/bookings/new">📸 New booking</a>' : ''}
+      ${P.block ? '<button class="btn btn-soft btn-sm" data-block>⛔ Block time</button>' : ''}
+      ${P.expense ? '<button class="btn btn-soft btn-sm" data-expense>💸 Add expense</button>' : ''}
+      ${P.accounts ? '<a class="btn btn-soft btn-sm" href="#/accounts">📒 Accounts</a>' : ''}
+      <a class="btn btn-soft btn-sm" href="#/hr?tab=leaves">🌴 Leave</a>
     </div>
 
     <div class="cols-2">
       <div class="stack">
-        <div class="card card-flush"><div class="card-head"><h3>Today's schedule</h3><a class="btn btn-ghost btn-sm" href="#/calendar">Calendar ›</a></div>
+        <div class="card card-flush"><div class="card-head"><h3>${P.all ? "Today's schedule" : 'Your shoots today'}</h3><a class="btn btn-ghost btn-sm" href="#/calendar">Calendar ›</a></div>
           <div class="list" style="margin-top:8px">${todays.length ? todays.map((b) => bookingRow(b)).join('') : emptyState('🌤️', hrs.open ? 'No shoots today' : 'Weekly off', hrs.open ? `${free} slots are free – share your booking link to fill them.` : 'Enjoy the day!')}</div>
         </div>
 
@@ -92,7 +101,7 @@ export function homeView(ctx) {
       </div>
 
       <div class="stack">
-        ${tomorrows.length ? `<div class="card"><div class="card-head"><h3>⏰ Tomorrow: ${tomorrows.length} shoot${tomorrows.length > 1 ? 's' : ''}</h3></div>
+        ${tomorrows.length && P.contact ? `<div class="card"><div class="card-head"><h3>⏰ Tomorrow: ${tomorrows.length} shoot${tomorrows.length > 1 ? 's' : ''}</h3></div>
           <p class="muted">Send WhatsApp reminders so nobody forgets.</p><button class="btn btn-wa btn-block" data-remind>Send reminders</button></div>` : ''}
 
         ${unpaidDone.length ? `<div class="card card-flush"><div class="card-head"><h3>💰 Payment pending</h3><a class="btn btn-ghost btn-sm" href="#/accounts/outstanding">All ›</a></div>
@@ -122,8 +131,8 @@ export function homeView(ctx) {
 
   const q = (sel) => ctx.el.querySelector(sel);
   q('[data-dismiss]') && (q('[data-dismiss]').onclick = () => { saveSettings({ checklistDismissed: true }); refresh(); });
-  q('[data-block]').onclick = () => blockSheet({ date: today });
-  q('[data-expense]').onclick = () => expenseSheet();
+  q('[data-block]') && (q('[data-block]').onclick = () => blockSheet({ date: today }));
+  q('[data-expense]') && (q('[data-expense]').onclick = () => expenseSheet());
   q('[data-remind]') && (q('[data-remind]').onclick = () => reminderSheet(tomorrows));
   ctx.el.querySelectorAll('[data-offer]').forEach((btn) => (btn.onclick = () => {
     const p = db.packages.find((x) => x.id === btn.dataset.offer);
@@ -139,18 +148,5 @@ export function homeView(ctx) {
 }
 
 function reminderSheet(list) {
-  const body = `<div class="list">${list.map((b) => {
-    const c = customerOf(b) || {};
-    const sent = (b.notifications || []).some((n) => n.kind === 'reminder');
-    return `<div class="item"><div class="item-main"><b>${esc(c.name || '')}</b><div class="item-sub">${esc(fmtTime(b.start))} · ${esc(b.pkgName)}</div></div>
-      <button class="btn btn-sm ${sent ? '' : 'btn-wa'}" data-id="${b.id}" ${c.phone ? '' : 'disabled'}>${sent ? 'Sent ✓ again' : 'WhatsApp'}</button></div>`;
-  }).join('')}</div>`;
-  const sh = openSheet({ title: 'Tomorrow’s reminders', body });
-  sh.el.querySelectorAll('[data-id]').forEach((btn) => (btn.onclick = () => {
-    const b = db.bookings.find((x) => x.id === btn.dataset.id);
-    openLink(waLink(customerOf(b).phone, messageFor('reminder', b)));
-    logNotification(b, 'reminder', 'customer');
-    btn.textContent = 'Sent ✓ again';
-    btn.classList.remove('btn-wa');
-  }));
+  sendNowSheet(queueNow('reminder', list.filter((b) => customerOf(b)?.phone)), { title: 'Tomorrow’s reminders' });
 }

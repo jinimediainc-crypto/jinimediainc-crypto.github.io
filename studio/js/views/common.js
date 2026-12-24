@@ -1,10 +1,12 @@
 // Shared view fragments and sheets.
 import { db, upsert, remove } from '../store.js';
-import { esc, fmtTime, fmtMoney, fmtDate, relDay, openSheet, toast, formData, options, todayStr, addDays, num, confirmDialog, shareOrDownload, copyText, ageText } from '../util.js';
+import { esc, fmtTime, fmtMoney, fmtDate, relDay, openSheet, toast, formData, options, todayStr, addDays, num, shareOrDownload, copyText, ageText } from '../util.js';
 import { STATUS, computeAmounts, payStatus, customerOf, addPayment, logNotification } from '../bookings.js';
-import { TEMPLATE_INFO, messageFor, recipientPhone, waLink, smsLink, openLink, gcalLink, icsFor, upiLink, qrSvg } from '../notify.js';
+import { TEMPLATE_INFO, messageFor, waLink, smsLink, openLink, gcalLink, icsFor, upiLink, qrSvg } from '../notify.js';
 import { PAY_MODES, GROUPS, postVoucher, modeLedger, L } from '../accounts.js';
 import { refresh } from '../nav.js';
+import { can, audit } from '../auth.js';
+import { sendManual, isAuto } from '../messaging.js';
 
 export const statusBadge = (s) => `<span class="badge ${STATUS[s]?.cls || ''}">${esc(STATUS[s]?.label || s)}</span>`;
 export const payBadge = (b) => { const p = payStatus(b); return `<span class="badge ${p.cls}">${p.label}</span>`; };
@@ -17,7 +19,7 @@ export function bookingRow(b, { showDate = false } = {}) {
   return `<a class="item" href="#/booking/${b.id}">
     <div class="time-box">${showDate ? `<small>${esc(relDay(b.date))}</small>` : ''}${esc(fmtTime(b.start).replace(' ', '\u00a0'))}</div>
     <div class="item-main"><b>${esc(who || 'Customer')}</b><div class="item-sub">${esc(b.pkgName)}${b.seriesTotal > 1 ? ` · ${b.seriesIndex}/${b.seriesTotal}` : ''} · ${esc(b.no)}</div></div>
-    <div class="item-side">${statusBadge(b.status)}<span class="muted">${a.balance > 0.5 ? `Bal ${fmtMoney(a.balance)}` : payStatus(b).label}</span></div>
+    <div class="item-side">${statusBadge(b.status)}${can('amounts.view') ? `<span class="muted">${a.balance > 0.5 ? `Bal ${fmtMoney(a.balance)}` : payStatus(b).label}</span>` : ''}</div>
   </a>`;
 }
 
@@ -33,8 +35,9 @@ export function notifySheet(b, { kind = 'confirm', title = 'Send updates' } = {}
         <label class="field"><span>Message</span><select name="kind">${options(custKinds.map(([k, v]) => [k, v.label]), kind)}</select></label>
         <textarea name="msg" rows="9"></textarea>
         <div class="btn-grid">
-          <button class="btn btn-wa" data-send="wa" ${c.phone ? '' : 'disabled'}>WhatsApp customer</button>
+          <button class="btn btn-wa" data-send="wa" ${c.phone ? '' : 'disabled'}>${isAuto() ? '🤖 Send WhatsApp' : 'WhatsApp customer'}</button>
           <button class="btn" data-send="sms" ${c.phone ? '' : 'disabled'}>SMS</button>
+          ${isAuto() && c.phone ? '<button class="btn btn-ghost" data-send="app">Open in WhatsApp app</button>' : ''}
         </div>
         <button class="btn btn-ghost btn-sm" data-copy>Copy message</button>
       </section>
@@ -64,14 +67,19 @@ export function notifySheet(b, { kind = 'confirm', title = 'Send updates' } = {}
   const setMsg = () => { ta.value = messageFor(sel.value, b); };
   setMsg();
   sel.onchange = setMsg;
-  el.querySelector('[data-send=wa]').onclick = () => { openLink(waLink(c.phone, ta.value)); logNotification(b, sel.value, 'customer'); toast('Opening WhatsApp…'); };
+  const send = async (kind, to, text, btn) => {
+    try {
+      btn.disabled = true;
+      const r = await sendManual({ kind, to, booking: b, text });
+      toast(r === 'sent' ? 'WhatsApp sent ✓' : 'Opening WhatsApp…');
+    } catch (err) { toast(err.message, 'err', 6000); } finally { btn.disabled = false; }
+  };
+  el.querySelector('[data-send=wa]').onclick = (e) => send(sel.value, 'customer', ta.value, e.currentTarget);
+  const app = el.querySelector('[data-send=app]');
+  if (app) app.onclick = () => { openLink(waLink(c.phone, ta.value)); logNotification(b, sel.value, 'customer'); };
   el.querySelector('[data-send=sms]').onclick = () => { openLink(smsLink(c.phone, ta.value)); logNotification(b, sel.value, 'customer-sms'); };
   el.querySelector('[data-copy]').onclick = () => copyText(ta.value);
-  el.querySelectorAll('[data-team]').forEach((btn) => (btn.onclick = () => {
-    const to = btn.dataset.team;
-    openLink(waLink(recipientPhone(to, b), messageFor(to, b)));
-    logNotification(b, to, to);
-  }));
+  el.querySelectorAll('[data-team]').forEach((btn) => (btn.onclick = () => send(btn.dataset.team, btn.dataset.team, messageFor(btn.dataset.team, b), btn)));
   el.querySelector('[data-cal=share]').onclick = async () => {
     const r = await shareOrDownload(`${b.no}-photoshoot.ics`, icsFor([b], { audience: 'customer' }), 'text/calendar', `Photoshoot ${fmtDate(b.date)} ${fmtTime(b.start)}`);
     if (r === 'downloaded') toast('Invite downloaded – attach it in WhatsApp');
@@ -125,13 +133,7 @@ export function paymentSheet(b, onDone) {
       addPayment(b, { ...d, mode });
       sh.close();
       toast(`Payment of ${fmtMoney(d.amount)} saved`);
-      onDone && onDone();
-      const c = customerOf(b);
-      if (c?.phone) {
-        confirmDialog('Send payment receipt to customer on WhatsApp?', { ok: 'Send receipt', cancel: 'Not now' }).then((yes) => {
-          if (yes) { openLink(waLink(c.phone, messageFor('receipt', b))); logNotification(b, 'receipt', 'customer'); }
-        });
-      }
+      onDone && onDone(); // the receipt is sent by the "Payment receipt" automation rule
     } catch (err) { toast(err.message, 'err'); }
   };
 }
@@ -199,7 +201,7 @@ export function blockSheet({ date = todayStr(), start = '', end = '', block = nu
     sh.el.querySelector('[data-warn]').innerHTML = clashes.length ? `<div class="alert">⚠️ ${clashes.length} booking(s) already in this time: ${clashes.map((b) => esc(b.no)).join(', ')}. Reschedule them separately.</div>` : '';
   };
   f.oninput = sync; sync();
-  if (block) sh.el.querySelector('[data-del]').onclick = () => { remove('blocks', block.id); sh.close(); toast('Block removed'); refresh(); };
+  if (block) sh.el.querySelector('[data-del]').onclick = () => { remove('blocks', block.id); audit('block.delete', `${block.date} ${block.start}–${block.end} ${block.reason}`); sh.close(); toast('Block removed'); refresh(); };
   f.onsubmit = (e) => {
     e.preventDefault();
     const d = formData(f);
@@ -213,6 +215,7 @@ export function blockSheet({ date = todayStr(), start = '', end = '', block = nu
         for (let x = addDays(d.date, step); x <= d.until && dates.length < 370; x = addDays(x, step)) dates.push(x);
       }
       dates.forEach((dt) => upsert('blocks', { ...base, date: dt }));
+      audit('block.create', `${d.date}${dates.length > 1 ? ` (+${dates.length - 1} more)` : ''} ${base.start}–${base.end} ${base.reason}`);
       toast(`Blocked ${dates.length} day${dates.length > 1 ? 's' : ''}`);
     }
     sh.close();
@@ -239,7 +242,8 @@ export function expenseSheet(onDone) {
     e.preventDefault();
     const d = formData(f);
     try {
-      postVoucher({ type: 'Payment', date: d.date, narration: d.narration, lines: [{ ledgerId: d.ledgerId, dr: d.amount }, { ledgerId: modeLedger(d.mode), cr: d.amount }] });
+      const v = postVoucher({ type: 'Payment', date: d.date, narration: d.narration, lines: [{ ledgerId: d.ledgerId, dr: d.amount }, { ledgerId: modeLedger(d.mode), cr: d.amount }] });
+      audit('expense.add', `#${v.no} · ₹${d.amount} · ${d.narration || ''}`, v.id);
       sh.close(); toast('Expense saved'); onDone ? onDone() : refresh();
     } catch (err) { toast(err.message, 'err'); }
   };

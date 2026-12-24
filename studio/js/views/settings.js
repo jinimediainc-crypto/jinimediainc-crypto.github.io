@@ -8,8 +8,11 @@ import { canPromptInstall, promptInstall, isStandalone, installHelpHtml } from '
 import { loadSampleData } from '../sample.js';
 import { refresh } from '../nav.js';
 import { lockNow } from '../lock.js';
+import { can, rbacOn, currentUser, audit } from '../auth.js';
+import { teamSectionHtml, wireTeam, myAccountHtml, wireMyAccount } from './team.js';
+import { messagingSectionHtml, wireMessaging } from './messagingSettings.js';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 const card = (id, icon, title, body, open = false) =>
@@ -77,7 +80,7 @@ export function settingsView(ctx) {
     <div class="btn-row start"><button class="btn btn-primary" data-link="copy">Copy link</button><button class="btn btn-wa" data-link="wa">Share on WhatsApp</button><button class="btn" data-link="open">Open</button><button class="btn" data-link="qr">Show QR for counter</button></div>
     <p class="muted">Re-share the link after you change packages or hours – the link carries them.</p></div>`;
 
-  const security = `<div class="stack">
+  const security = rbacOn() ? `<div class="stack"><p>🔐 Staff logins are on – everyone signs in with their own PIN (see Team & roles). The single app PIN is not used.</p></div>` : `<div class="stack">
     <p>${s.pinHash ? '🔒 App PIN is <b>on</b>. The app asks for it every time it opens.' : 'Protect accounts & payroll with a 4-digit PIN.'}</p>
     <div class="btn-row start"><button class="btn btn-primary" data-pin="set">${s.pinHash ? 'Change PIN' : 'Set PIN'}</button>${s.pinHash ? '<button class="btn" data-pin="lock">Lock now</button><button class="btn btn-danger-ghost" data-pin="off">Remove PIN</button>' : ''}</div></div>`;
 
@@ -93,26 +96,42 @@ export function settingsView(ctx) {
   const install = `<div class="stack">${isStandalone() ? '<div class="alert alert-ok">✓ You are using the installed app.</div>' : ''}
     ${canPromptInstall() ? '<button class="btn btn-primary" data-install>📲 Install app</button>' : ''}${installHelpHtml()}</div>`;
 
+  const S = can('settings.manage'), T = can('team.manage'), D = can('data.manage');
+  const me = rbacOn() && currentUser();
   ctx.el.innerHTML = `<div class="stack" style="max-width:820px">
-    ${card('profile', '🏪', 'Studio profile & WhatsApp numbers', profile, open === 'profile' || !open)}
-    ${card('hours', '🕘', 'Working hours & time blocks', hours, open === 'hours')}
-    ${card('pricing', '💰', 'Pricing, advance, UPI & payroll', pricing, open === 'pricing')}
-    ${card('templates', '💬', 'WhatsApp message templates', templates, open === 'templates')}
-    ${card('link', '🔗', 'Customer booking link', link, open === 'link')}
-    ${card('security', '🔒', 'App lock (PIN)', security, open === 'security')}
-    ${card('backup', '💾', 'Backup, restore & export', backup, open === 'backup')}
+    ${me ? card('account', '👤', 'My account', myAccountHtml(), open === 'account' || (!open && !S)) : ''}
+    ${S ? card('profile', '🏪', 'Studio profile & WhatsApp numbers', profile, open === 'profile' || !open) : ''}
+    ${S ? card('hours', '🕘', 'Working hours & time blocks', hours, open === 'hours') : ''}
+    ${S ? card('pricing', '💰', 'Pricing, advance, UPI & payroll', pricing, open === 'pricing') : ''}
+    ${S ? card('messaging', '🤖', 'Messaging & automation (WhatsApp link / Business API)', messagingSectionHtml(), open === 'messaging') : ''}
+    ${S ? card('templates', '💬', 'WhatsApp message templates', templates, open === 'templates') : ''}
+    ${S ? card('link', '🔗', 'Customer booking link', link, open === 'link') : ''}
+    ${T ? card('team', '🔐', 'Team & roles (staff logins, permissions)', teamSectionHtml(), open === 'team') : ''}
+    ${S && !rbacOn() ? card('security', '🔒', 'App lock (PIN)', security, open === 'security') : ''}
+    ${D ? card('backup', '💾', 'Backup, restore & export', backup, open === 'backup') : ''}
     ${card('install', '📲', 'Install on phone / computer', install, open === 'install')}
+    ${!S && !T && !D ? '<p class="muted">Studio settings are managed by the owner.</p>' : ''}
     <p class="muted" style="text-align:center">Studio Desk v${APP_VERSION} · data on this device · <a href="#/help">Guide</a></p>
   </div>`;
 
   if (open) setTimeout(() => ctx.el.querySelector(`#s-${open}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
 
+  wireMyAccount(ctx.el);
+  wireTeam(ctx.el);
+  wireMessaging(ctx.el);
+  if (S) wireStudioSettings(ctx);
+  if (D) wireBackup(ctx);
+  const inst = ctx.el.querySelector('[data-install]');
+  if (inst) inst.onclick = async () => { if (await promptInstall()) { saveSettings({ installed: true }); toast('Installed 🎉'); refresh(); } };
+}
+
+function wireStudioSettings(ctx) {
   // profile
   ctx.el.querySelector('[data-sec=profile]').onsubmit = (e) => {
     e.preventDefault();
     const d = formData(e.target);
     if (!d.studioName) return toast('Studio name is required', 'err');
-    saveSettings(d); document.getElementById('brand-name').textContent = d.studioName; toast('Profile saved');
+    saveSettings(d); document.getElementById('brand-name').textContent = d.studioName; audit('settings.change', 'Studio profile'); toast('Profile saved');
   };
   // hours
   ctx.el.querySelector('[data-sec=hours]').onsubmit = (e) => {
@@ -130,13 +149,16 @@ export function settingsView(ctx) {
       slotMinutes: Number(d.slotMinutes), bufferMinutes: Number(d.bufferMinutes), defaultDuration: num(d.defaultDuration) || 60, editingDays: num(d.editingDays) || 3,
       hoursReviewed: true,
     });
+    audit('settings.change', 'Working hours & time blocks');
     toast('Hours saved');
   };
   // pricing
   ctx.el.querySelector('[data-sec=pricing]').onsubmit = (e) => {
     e.preventDefault();
     const d = formData(e.target);
+    const before = db.settings.perPhotoPrice;
     saveSettings({ ...d, perPhotoPrice: num(d.perPhotoPrice), advanceValue: num(d.advanceValue), gstRate: Number(d.gstRate) });
+    audit('settings.change', `Pricing${before !== num(d.perPhotoPrice) ? `: per photo ₹${before} → ₹${num(d.perPhotoPrice)}` : ''}`);
     toast('Pricing saved');
   };
   // templates
@@ -153,7 +175,7 @@ export function settingsView(ctx) {
     ta.value = ta.value.slice(0, pos) + `{${b.dataset.var}}` + ta.value.slice(ta.selectionEnd ?? pos);
     ta.focus(); preview();
   }));
-  ctx.el.querySelector('[data-tplsave]').onclick = () => { saveSettings({ templates: { ...db.settings.templates, [sel.value]: ta.value } }); toast('Template saved'); };
+  ctx.el.querySelector('[data-tplsave]').onclick = () => { saveSettings({ templates: { ...db.settings.templates, [sel.value]: ta.value } }); audit('settings.change', `Template: ${TEMPLATE_INFO[sel.value].label}`); toast('Template saved'); };
   ctx.el.querySelector('[data-tplreset]').onclick = () => { ta.value = DEFAULT_TEMPLATES[sel.value]; preview(); };
   // booking link
   ctx.el.querySelectorAll('[data-link]').forEach((b) => (b.onclick = () => {
@@ -171,7 +193,9 @@ export function settingsView(ctx) {
     if (a === 'off') { if (await confirmDialog('Remove the app PIN?', { ok: 'Remove' })) { saveSettings({ pinHash: '' }); toast('PIN removed'); refresh(); } return; }
     pinSheet();
   }));
-  // backup
+}
+
+function wireBackup(ctx) {
   ctx.el.querySelectorAll('[data-bk]').forEach((el) => {
     const a = el.dataset.bk;
     if (a === 'import') { el.onchange = () => restore(el.files[0]); return; }
@@ -179,7 +203,7 @@ export function settingsView(ctx) {
       if (a === 'export') {
         await flushNow();
         const r = await shareOrDownload(`studio-desk-backup-${todayStr()}.json`, exportJSON(), 'application/json', 'Studio Desk backup');
-        if (r !== 'cancelled') { saveSettings({ lastBackup: new Date().toISOString() }); toast('Backup ready ✓'); refresh(); }
+        if (r !== 'cancelled') { saveSettings({ lastBackup: new Date().toISOString() }); audit('data.backup', 'Backup file created'); toast('Backup ready ✓'); refresh(); }
       } else if (a === 'ics') {
         const list = db.bookings.filter((b) => b.date >= addDays(todayStr(), -1) && ACTIVE_STATUSES.includes(b.status) && b.status !== 'delivered');
         if (!list.length) return toast('No upcoming bookings');
@@ -201,8 +225,6 @@ export function settingsView(ctx) {
       }
     };
   });
-  const inst = ctx.el.querySelector('[data-install]');
-  if (inst) inst.onclick = async () => { if (await promptInstall()) { saveSettings({ installed: true }); toast('Installed 🎉'); refresh(); } };
 }
 
 
@@ -214,6 +236,7 @@ async function restore(file) {
     const n = (data.bookings || []).length;
     if (!(await confirmDialog(`Restore backup from ${data.exportedAt ? new Date(data.exportedAt).toLocaleString('en-IN') : 'file'} with ${n} bookings? Current data on this device will be replaced.`, { ok: 'Restore', danger: true }))) return;
     importJSON(text);
+    audit('data.restore', `Backup from ${data.exportedAt || 'file'} restored`);
     await flushNow();
     toast('Backup restored');
     setTimeout(() => location.reload(), 600);

@@ -1,13 +1,15 @@
 // Offline-first service worker. Bump VERSION whenever app files change.
-const VERSION = 'studio-desk-v1.0.1';
+const VERSION = 'studio-desk-v1.1.0';
 const ASSETS = [
   './', 'index.html', 'book.html', 'manifest.webmanifest', 'css/app.css',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
   'js/app.js', 'js/store.js', 'js/util.js', 'js/nav.js', 'js/pwa.js', 'js/lock.js', 'js/onboarding.js', 'js/sample.js',
   'js/accounts.js', 'js/bookings.js', 'js/schedule.js', 'js/notify.js', 'js/hr.js', 'js/bookingLink.js', 'js/book.js',
+  'js/auth.js', 'js/events.js', 'js/messaging.js',
   'js/vendor/qrcode.js',
   'js/views/common.js', 'js/views/home.js', 'js/views/calendar.js', 'js/views/bookings.js', 'js/views/bookingForm.js',
   'js/views/customers.js', 'js/views/packages.js', 'js/views/accounts.js', 'js/views/hr.js', 'js/views/settings.js', 'js/views/help.js',
+  'js/views/messages.js', 'js/views/team.js', 'js/views/messagingSettings.js',
 ];
 
 self.addEventListener('install', (e) => {

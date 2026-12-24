@@ -5,14 +5,16 @@ import { PAY_MODES, modeLabel } from '../accounts.js';
 import { waLink, openLink } from '../notify.js';
 import { initials } from './common.js';
 import { go, refresh } from '../nav.js';
-
-const TABS = [['staff', '👥 Staff'], ['leaves', '🌴 Leaves'], ['payroll', '💵 Payroll']];
+import { can, canSeeStaff, canSeeSalary, canSeeLeave, canEditLeave, canSeePayroll, myStaffId, roleById, rbacOn, audit } from '../auth.js';
 
 export function hrView(ctx) {
   const tab = ctx.query.tab || 'staff';
   const ym = /^\d{4}-\d{2}$/.test(ctx.query.m || '') ? ctx.query.m : monthKey(todayStr());
-  const actions = ctx.title('HR & Payroll', {
-    actions: tab === 'staff' ? '<button class="btn btn-sm btn-primary" data-add>＋ Staff</button>' : tab === 'leaves' ? '<button class="btn btn-sm btn-primary" data-add>＋ Leave</button>' : '',
+  const self = !can('hr.view_all');
+  const TABS = [['staff', self ? '👤 Me' : '👥 Staff'], ['leaves', self ? '🌴 My leave' : '🌴 Leaves'], ['payroll', can('payroll.run') ? '💵 Payroll' : '💵 My payslips']];
+  const canAddLeave = can('hr.manage') || !!myStaffId();
+  const actions = ctx.title(self ? 'My HR' : 'HR & Payroll', {
+    actions: tab === 'staff' && can('hr.manage') ? '<button class="btn btn-sm btn-primary" data-add>＋ Staff</button>' : tab === 'leaves' && canAddLeave ? `<button class="btn btn-sm btn-primary" data-add>${can('hr.manage') ? '＋ Leave' : '＋ Request leave'}</button>` : '',
   });
   const add = actions.querySelector('[data-add]');
   if (add) add.onclick = () => (tab === 'staff' ? staffSheet() : leaveSheet());
@@ -35,8 +37,10 @@ export function hrView(ctx) {
   ctx.el.querySelectorAll('[data-leave]').forEach((b) => (b.onclick = () => leaveSheet(get('leaves', b.dataset.leave))));
   ctx.el.querySelectorAll('[data-approve]').forEach((b) => (b.onclick = (e) => {
     e.stopPropagation();
+    if (!can('hr.manage')) return;
     const l = get('leaves', b.dataset.approve);
     upsert('leaves', { ...l, status: b.dataset.to });
+    audit(`leave.${b.dataset.to === 'approved' ? 'approve' : 'reject'}`, `${get('staff', l.staffId)?.name || ''} ${l.from}–${l.to}`, l.id);
     toast(b.dataset.to === 'approved' ? 'Leave approved' : 'Leave rejected');
     refresh();
     const s = get('staff', l.staffId);
@@ -52,36 +56,38 @@ export function hrView(ctx) {
 }
 
 function staffTab(ym) {
-  const list = [...db.staff].sort((a, b) => (b.active !== false) - (a.active !== false) || a.name.localeCompare(b.name));
-  if (!list.length) return `<div class="card">${emptyState('👥', 'No staff yet', 'Add assistants, editors and reception staff to track leave and run payroll.')}</div>`;
+  const list = db.staff.filter(canSeeStaff).sort((a, b) => (b.active !== false) - (a.active !== false) || a.name.localeCompare(b.name));
+  if (!list.length) return `<div class="card">${emptyState('👥', 'No staff yet', can('hr.manage') ? 'Add assistants, editors and reception staff to track leave and run payroll.' : '')}</div>`;
   return `<div class="card card-flush"><div class="list">${list.map((s) => {
     const lv = leaveSummary(s.id, ym);
     const adv = advanceBalance(s.id);
     return `<div class="item" style="${s.active === false ? 'opacity:.55' : ''}"><div class="avatar">${initials(s.name)}</div>
-      <div class="item-main"><b>${esc(s.name)}</b><div class="item-sub">${esc(s.role || 'Staff')} · ${fmtMoney(s.salary)}/month · ${num(s.paidLeaves)} paid leave/month${lv.paid + lv.sick + lv.unpaid ? ` · ${lv.paid + lv.sick + lv.unpaid} d leave this month` : ''}${adv > 0 ? ` · advance ${fmtMoney(adv)}` : ''}</div></div>
-      <div class="item-side" style="flex-direction:row"><button class="btn btn-sm btn-ghost" data-advance="${s.id}">Advance</button><button class="btn btn-sm btn-soft" data-staff="${s.id}">Edit</button></div></div>`;
+      <div class="item-main"><b>${esc(s.name)}</b><div class="item-sub">${esc(s.role || 'Staff')}${canSeeSalary(s) ? ` · ${fmtMoney(s.salary)}/month` : ''} · ${num(s.paidLeaves)} paid leave/month${lv.paid + lv.sick + lv.unpaid ? ` · ${lv.paid + lv.sick + lv.unpaid} d leave this month` : ''}${adv > 0 && canSeeSalary(s) ? ` · advance ${fmtMoney(adv)}` : ''}</div>
+        ${rbacOn() ? `<div class="item-sub">${s.accessRole && s.canLogin !== false && s.pinHash ? `🔑 App login: <span class="role-pill">${esc(roleById(s.accessRole)?.name || s.accessRole)}</span>` : 'No app login'}</div>` : ''}</div>
+      ${can('hr.manage') ? `<div class="item-side" style="flex-direction:row"><button class="btn btn-sm btn-ghost" data-advance="${s.id}">Advance</button><button class="btn btn-sm btn-soft" data-staff="${s.id}">Edit</button></div>` : ''}</div>`;
   }).join('')}</div></div>`;
 }
 
 function leavesTab(ym) {
   const from = monthStart(ym), to = monthEnd(ym);
-  const list = db.leaves.filter((l) => l.from <= to && l.to >= from).sort((a, b) => a.from.localeCompare(b.from));
-  const pending = db.leaves.filter((l) => l.status === 'pending');
-  const sum = db.staff.filter((s) => s.active !== false).map((s) => ({ s, lv: leaveSummary(s.id, ym) }));
+  const list = db.leaves.filter((l) => l.from <= to && l.to >= from && canSeeLeave(l)).sort((a, b) => a.from.localeCompare(b.from));
+  const pending = db.leaves.filter((l) => l.status === 'pending' && canSeeLeave(l));
+  const sum = db.staff.filter((s) => s.active !== false && canSeeStaff(s)).map((s) => ({ s, lv: leaveSummary(s.id, ym) }));
   return `
-    ${pending.length ? `<div class="alert">🕒 ${pending.length} leave request${pending.length > 1 ? 's' : ''} waiting for approval</div>` : ''}
+    ${pending.length ? `<div class="alert">🕒 ${pending.length} leave request${pending.length > 1 ? 's' : ''} waiting for approval${can('hr.manage') ? '' : ' by the owner/manager'}</div>` : ''}
     <div class="card card-flush"><div class="card-head"><h3>${esc(fmtMonth(ym))} summary</h3></div><div class="table-wrap"><table class="table"><thead><tr><th>Staff</th><th class="num">Paid</th><th class="num">Sick</th><th class="num">Unpaid</th><th class="num">Allowed</th></tr></thead><tbody>
       ${sum.map(({ s, lv }) => `<tr><td>${esc(s.name)}</td><td class="num">${lv.paid}</td><td class="num">${lv.sick}</td><td class="num">${lv.unpaid}</td><td class="num">${num(s.paidLeaves)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Add staff first</td></tr>'}
     </tbody></table></div></div>
     <div class="card card-flush"><div class="card-head"><h3>Leave records</h3></div><div class="list">${list.length ? list.map((l) => {
       const s = get('staff', l.staffId);
-      return `<button class="item" data-leave="${l.id}"><div class="item-main"><b>${esc(s?.name || 'Staff')} · ${esc(LEAVE_TYPES[l.type])}</b><div class="item-sub">${esc(fmtDateShort(l.from))}${l.to !== l.from ? ' – ' + esc(fmtDateShort(l.to)) : ''} · ${leaveDays(l)} day${leaveDays(l) === 1 ? '' : 's'}${l.reason ? ' · ' + esc(l.reason) : ''}</div></div>
-        <div class="item-side">${l.status === 'pending' ? `<span class="row"><span class="btn btn-sm btn-soft" data-approve="${l.id}" data-to="approved">Approve</span><span class="btn btn-sm btn-ghost" data-approve="${l.id}" data-to="rejected">Reject</span></span>` : `<span class="badge ${l.status === 'approved' ? 'st-delivered' : 'st-cancelled'}">${esc(l.status)}</span>`}</div></button>`;
+      return `<button class="item" ${canEditLeave(l) ? `data-leave="${l.id}"` : 'disabled'}><div class="item-main"><b>${esc(s?.name || 'Staff')} · ${esc(LEAVE_TYPES[l.type])}</b><div class="item-sub">${esc(fmtDateShort(l.from))}${l.to !== l.from ? ' – ' + esc(fmtDateShort(l.to)) : ''} · ${leaveDays(l)} day${leaveDays(l) === 1 ? '' : 's'}${l.reason ? ' · ' + esc(l.reason) : ''}</div></div>
+        <div class="item-side">${l.status === 'pending' && can('hr.manage') ? `<span class="row"><span class="btn btn-sm btn-soft" data-approve="${l.id}" data-to="approved">Approve</span><span class="btn btn-sm btn-ghost" data-approve="${l.id}" data-to="rejected">Reject</span></span>` : `<span class="badge ${l.status === 'approved' ? 'st-delivered' : 'st-cancelled'}">${esc(l.status)}</span>`}</div></button>`;
     }).join('') : emptyState('🌴', 'No leave this month')}</div></div>`;
 }
 
 function payrollTab(ym) {
-  const staff = db.staff.filter((s) => s.active !== false || payrollRecord(s.id, ym));
+  if (!can('payroll.run')) return myPayslips();
+  const staff = db.staff.filter((s) => (s.active !== false || payrollRecord(s.id, ym)) && !s.noPayroll);
   if (!staff.length) return `<div class="card">${emptyState('💵', 'No staff', 'Add staff with their monthly salary to run payroll.')}</div>`;
   let totalNet = 0, paidNet = 0;
   const rows = staff.map((s) => {
@@ -107,7 +113,7 @@ function staffSheet(s = null) {
     <label class="field"><span>Role</span><input name="role" value="${esc(x.role)}" list="roles"><datalist id="roles"><option>Photographer</option><option>Assistant</option><option>Editor</option><option>Reception</option><option>Makeup / Stylist</option></datalist></label></div>
     <div class="grid-2"><label class="field"><span>WhatsApp</span><input name="phone" type="tel" value="${esc(x.phone)}"></label>
     <label class="field"><span>Joining date</span><input name="joinDate" type="date" value="${esc(x.joinDate)}"></label></div>
-    <div class="grid-2"><label class="field"><span>Monthly salary (₹)</span><input name="salary" type="number" min="0" inputmode="decimal" value="${esc(x.salary)}"></label>
+    <div class="grid-2">${can('payroll.run') ? `<label class="field"><span>Monthly salary (₹)</span><input name="salary" type="number" min="0" inputmode="decimal" value="${esc(x.salary)}"></label>` : '<div class="field"><span>Monthly salary</span><div class="muted" style="padding:10px 0">Set by the owner (payroll)</div></div>'}
     <label class="field"><span>Paid leaves / month</span><input name="paidLeaves" type="number" min="0" step="0.5" value="${esc(x.paidLeaves)}"></label></div>
     <label class="check"><input type="checkbox" name="defaultOnShoots" ${x.defaultOnShoots ? 'checked' : ''}> Assign to every new shoot by default</label>
     <label class="check"><input type="checkbox" name="active" ${x.active !== false ? 'checked' : ''}> Currently working</label>
@@ -117,7 +123,8 @@ function staffSheet(s = null) {
     e.preventDefault();
     const d = formData(f);
     if (!d.name) return toast('Name required', 'err');
-    upsert('staff', { ...x, ...d, salary: num(d.salary), paidLeaves: num(d.paidLeaves) });
+    const saved = upsert('staff', { ...x, ...d, salary: can('payroll.run') ? num(d.salary) : num(x.salary), paidLeaves: num(d.paidLeaves) });
+    audit(s ? 'staff.edit' : 'staff.create', `${saved.name} · ${saved.role}${s && num(s.salary) !== num(saved.salary) ? ` · salary ${s.salary} → ${saved.salary}` : ''}`, saved.id);
     sh.close(); toast('Saved'); refresh();
   };
   const del = sh.el.querySelector('[data-del]');
@@ -125,24 +132,25 @@ function staffSheet(s = null) {
     if (db.payroll.some((p) => p.staffId === s.id)) return toast('Has payroll history – untick “Currently working” instead', 'err');
     if (await confirmDialog(`Delete ${s.name}?`, { ok: 'Delete', danger: true })) {
       db.leaves.filter((l) => l.staffId === s.id).forEach((l) => remove('leaves', l.id));
-      remove('staff', s.id); sh.close(); refresh();
+      remove('staff', s.id); audit('staff.delete', s.name, s.id); sh.close(); refresh();
     }
   };
 }
 
 function leaveSheet(l = null) {
-  const staff = db.staff.filter((s) => s.active !== false || s.id === l?.staffId);
+  const mgr = can('hr.manage');
+  const staff = db.staff.filter((s) => (s.active !== false || s.id === l?.staffId) && (mgr || s.id === myStaffId()));
   if (!staff.length) return toast('Add staff first', 'err');
-  const x = l || { staffId: staff[0].id, from: todayStr(), to: todayStr(), type: 'paid', halfDay: false, reason: '', status: 'approved' };
-  const sh = openSheet({ title: l ? 'Edit leave' : 'Add leave', body: `<form class="form">
-    <label class="field"><span>Staff</span><select name="staffId">${options(staff.map((s) => [s.id, s.name]), x.staffId)}</select></label>
+  const x = l || { staffId: mgr ? staff[0].id : myStaffId(), from: todayStr(), to: todayStr(), type: 'paid', halfDay: false, reason: '', status: mgr ? 'approved' : 'pending' };
+  const sh = openSheet({ title: l ? 'Edit leave' : mgr ? 'Add leave' : 'Request leave', body: `<form class="form">
+    ${mgr ? `<label class="field"><span>Staff</span><select name="staffId">${options(staff.map((s) => [s.id, s.name]), x.staffId)}</select></label>` : `<input type="hidden" name="staffId" value="${esc(x.staffId)}">`}
     <div class="grid-2"><label class="field"><span>From</span><input type="date" name="from" value="${esc(x.from)}" required></label><label class="field"><span>To</span><input type="date" name="to" value="${esc(x.to)}" required></label></div>
     <div class="grid-2"><label class="field"><span>Type</span><select name="type">${options(Object.entries(LEAVE_TYPES), x.type)}</select></label>
-    <label class="field"><span>Status</span><select name="status">${options([['approved', 'Approved'], ['pending', 'Pending'], ['rejected', 'Rejected']], x.status)}</select></label></div>
+    ${mgr ? `<label class="field"><span>Status</span><select name="status">${options([['approved', 'Approved'], ['pending', 'Pending'], ['rejected', 'Rejected']], x.status)}</select></label>` : '<input type="hidden" name="status" value="pending"><div class="field"><span>Status</span><div class="muted" style="padding:10px 0">Sent for approval</div></div>'}</div>
     <label class="check"><input type="checkbox" name="halfDay" ${x.halfDay ? 'checked' : ''}> Half day</label>
     <label class="field"><span>Reason</span><input name="reason" value="${esc(x.reason)}"></label>
     <div data-clash></div>
-    <div class="btn-row">${l ? '<button type="button" class="btn btn-danger-ghost" data-del>Delete</button><span class="spacer"></span>' : ''}<button class="btn btn-primary">Save</button></div></form>` });
+    <div class="btn-row">${l && canEditLeave(l) ? '<button type="button" class="btn btn-danger-ghost" data-del>Delete</button><span class="spacer"></span>' : ''}<button class="btn btn-primary">${mgr || l ? 'Save' : 'Send request'}</button></div></form>` });
   const f = sh.el.querySelector('form');
   const check = () => {
     const d = formData(f);
@@ -155,11 +163,17 @@ function leaveSheet(l = null) {
     const d = formData(f);
     if (d.to < d.from) return toast('“To” must be on or after “From”', 'err');
     if (d.halfDay) d.to = d.from;
-    upsert('leaves', { ...x, ...d });
-    sh.close(); toast('Leave saved'); refresh();
+    if (!mgr) { d.staffId = myStaffId(); d.status = 'pending'; }
+    const saved = upsert('leaves', { ...x, ...d });
+    const who = get('staff', saved.staffId);
+    audit(l ? 'leave.edit' : mgr ? 'leave.create' : 'leave.request', `${who?.name || ''} ${saved.from}–${saved.to} ${saved.type} (${saved.status})`, saved.id);
+    sh.close(); toast(mgr ? 'Leave saved' : 'Leave request sent'); refresh();
+    if (!mgr && !l && db.settings.ownerPhone) {
+      confirmDialog('Tell the owner on WhatsApp?', { ok: 'Send', cancel: 'No' }).then((y) => y && openLink(waLink(db.settings.ownerPhone, `🌴 Leave request from ${who?.name}: ${fmtDate(saved.from)}${saved.to !== saved.from ? ' – ' + fmtDate(saved.to) : ''} (${LEAVE_TYPES[saved.type]}${saved.halfDay ? ', half day' : ''})${saved.reason ? `\nReason: ${saved.reason}` : ''}\nApprove in Studio Desk → HR → Leaves.`)));
+    }
   };
   const del = sh.el.querySelector('[data-del]');
-  if (del) del.onclick = () => { remove('leaves', l.id); sh.close(); refresh(); };
+  if (del) del.onclick = () => { remove('leaves', l.id); audit('leave.delete', `${get('staff', l.staffId)?.name || ''} ${l.from}–${l.to}`, l.id); sh.close(); refresh(); };
 }
 
 function paySheet(s, ym) {
@@ -204,6 +218,12 @@ function advanceSheet(s) {
     e.preventDefault();
     try { giveAdvance(s, formData(e.target)); sh.close(); toast('Advance recorded'); refresh(); } catch (err) { toast(err.message, 'err'); }
   };
+}
+
+function myPayslips() {
+  const recs = db.payroll.filter(canSeePayroll).sort((a, b) => b.month.localeCompare(a.month));
+  return `<div class="card card-flush"><div class="list">${recs.length ? recs.map((r) => `<button class="item" data-slip="${r.id}"><div class="item-main"><b>${esc(fmtMonth(r.month))}</b><div class="item-sub">Paid ${esc(fmtDateShort(r.paidOn))} · ${esc(modeLabel(r.mode))}${r.lopDays ? ` · LOP ${r.lopDays} d` : ''}</div></div><div class="item-side"><b class="num">${fmtMoney(r.net)}</b></div></button>`).join('')
+    : emptyState('💵', 'No payslips yet', 'Your payslips appear here after salary is paid.')}</div></div>`;
 }
 
 function payslip(rec) {

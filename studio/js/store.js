@@ -1,7 +1,7 @@
 // Local-first data store: in-memory state, persisted to IndexedDB (localStorage fallback).
 // Every collection is an array of plain objects with an `id`.
 
-export const COLLECTIONS = ['customers', 'packages', 'bookings', 'blocks', 'ledgers', 'vouchers', 'staff', 'leaves', 'payroll'];
+export const COLLECTIONS = ['customers', 'packages', 'bookings', 'blocks', 'ledgers', 'vouchers', 'staff', 'leaves', 'payroll', 'audit', 'outbox'];
 
 const DB_NAME = 'studio-desk';
 const KV = 'kv';
@@ -114,6 +114,8 @@ export const DEFAULT_SETTINGS = {
   payrollBasis: 'calendar', // calendar | 26 | 30
   templates: { ...DEFAULT_TEMPLATES },
   pinHash: '',
+  rbacEnabled: false, // staff logins with roles & permissions
+  roles: [],          // filled with built-in roles by auth.ensureRoles()
   lastBackup: '',
   checklistDismissed: false,
 };
@@ -231,7 +233,8 @@ export function saveSettings(patch) {
 }
 
 export function exportJSON() {
-  const out = { app: 'studio-desk', version: 1, exportedAt: new Date().toISOString(), settings: db.settings };
+  // API keys / tokens (settings.secrets) are never written to backup files.
+  const out = { app: 'studio-desk', version: 1, exportedAt: new Date().toISOString(), settings: { ...db.settings, secrets: undefined } };
   COLLECTIONS.forEach((c) => (out[c] = db[c]));
   return JSON.stringify(out, null, 2);
 }
@@ -239,7 +242,9 @@ export function exportJSON() {
 export function importJSON(text) {
   const data = JSON.parse(text);
   if (data.app !== 'studio-desk') throw new Error('This is not a Studio Desk backup file');
+  const keepSecrets = db.settings.secrets;
   db.settings = mergeSettings(data.settings);
+  db.settings.secrets = keepSecrets || {};
   save('settings');
   COLLECTIONS.forEach((c) => { db[c] = Array.isArray(data[c]) ? data[c] : []; save(c); });
 }

@@ -5,13 +5,14 @@ import { STATUS, customerOf, activeFestivals } from '../bookings.js';
 import { icsFor } from '../notify.js';
 import { bookingRow, blockSheet } from './common.js';
 import { go } from '../nav.js';
+import { can, canSeeBooking, visibleBookings } from '../auth.js';
 
 const PPM = 1.1; // pixels per minute
 
 export function calendarView(ctx) {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(ctx.query.date || '') ? ctx.query.date : todayStr();
   const ym = (ctx.query.m && /^\d{4}-\d{2}$/.test(ctx.query.m)) ? ctx.query.m : date.slice(0, 7);
-  const actions = ctx.title('Calendar', { actions: `<button class="btn btn-sm btn-soft" data-block>⛔ Block</button><button class="btn btn-sm btn-ghost" data-export title="Export to phone calendar">📤</button>` });
+  const actions = ctx.title('Calendar', { actions: `${can('calendar.block') ? '<button class="btn btn-sm btn-soft" data-block>⛔ Block</button>' : ''}<button class="btn btn-sm btn-ghost" data-export title="Export to phone calendar">📤</button>` });
 
   const [y, m] = ym.split('-').map(Number);
   const first = new Date(y, m - 1, 1);
@@ -35,7 +36,7 @@ export function calendarView(ctx) {
   const nextM = todayStr(new Date(y, m, 1)).slice(0, 7);
 
   const hrs = dayHours(date);
-  const dayBookings = db.bookings.filter((b) => b.date === date && b.status !== 'cancelled').sort((a, b) => a.start.localeCompare(b.start));
+  const dayBookings = visibleBookings().filter((b) => b.date === date && b.status !== 'cancelled').sort((a, b) => a.start.localeCompare(b.start));
   const fest = activeFestivals(date).filter((p) => (!p.validFrom || p.validFrom <= date) && (!p.validTo || p.validTo >= date));
 
   ctx.el.innerHTML = `<div class="cols-2">
@@ -45,7 +46,7 @@ export function calendarView(ctx) {
           <button class="btn btn-sm btn-ghost" data-today>Today</button><button class="icon-btn" data-m="${nextM}" aria-label="Next month">›</button></div>
         <div class="month-grid">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="dow">${d}</div>`).join('')}${cells}</div>
       </div>
-      <div class="card card-flush"><div class="card-head"><h3>${esc(fmtDate(date, { weekday: 'long', day: 'numeric', month: 'short' }))}</h3><a class="btn btn-sm btn-primary" href="#/bookings/new?date=${date}">＋ Book</a></div>
+      <div class="card card-flush"><div class="card-head"><h3>${esc(fmtDate(date, { weekday: 'long', day: 'numeric', month: 'short' }))}</h3>${can('bookings.create') ? `<a class="btn btn-sm btn-primary" href="#/bookings/new?date=${date}">＋ Book</a>` : ''}</div>
         <p class="muted" style="padding:0 16px">${hrs.open ? `Open ${fmtTime(fromMin(hrs.start))}–${fmtTime(fromMin(hrs.end))} · ${freeSlotCount(date)} free slots` : 'Closed (weekly off)'}${fest.length ? ` · 🎉 ${fest.map((p) => esc(p.name)).join(', ')}` : ''}</p>
         <div class="list">${dayBookings.length ? dayBookings.map((b) => bookingRow(b)).join('') : emptyState('🗓️', 'No bookings', 'Tap an empty time on the timeline to book it.')}</div>
       </div>
@@ -56,9 +57,9 @@ export function calendarView(ctx) {
   ctx.el.querySelectorAll('[data-day]').forEach((b) => (b.onclick = () => go(`calendar?date=${b.dataset.day}`, { replace: true })));
   ctx.el.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => go(`calendar?date=${date}&m=${b.dataset.m}`, { replace: true })));
   ctx.el.querySelector('[data-today]').onclick = () => go(`calendar?date=${today}`, { replace: true });
-  actions.querySelector('[data-block]').onclick = () => blockSheet({ date });
+  actions.querySelector('[data-block]') && (actions.querySelector('[data-block]').onclick = () => blockSheet({ date }));
   actions.querySelector('[data-export]').onclick = async () => {
-    const list = db.bookings.filter((b) => b.date >= addDays(today, -1) && ACTIVE_STATUSES.includes(b.status) && b.status !== 'delivered');
+    const list = visibleBookings().filter((b) => b.date >= addDays(today, -1) && ACTIVE_STATUSES.includes(b.status) && b.status !== 'delivered');
     if (!list.length) return toast('No upcoming bookings to export');
     const r = await shareOrDownload('studio-bookings.ics', icsFor(list, { audience: 'owner' }), 'text/calendar');
     if (r !== 'cancelled') toast(`${list.length} bookings exported – open the file to add to your calendar`);
@@ -66,7 +67,7 @@ export function calendarView(ctx) {
 
   const tl = ctx.el.querySelector('.timeline');
   if (tl) {
-    tl.querySelector('.tl-click').onclick = (e) => {
+    if (can('bookings.create')) tl.querySelector('.tl-click').onclick = (e) => {
       const rect = tl.getBoundingClientRect();
       const startMin = Number(tl.dataset.start);
       const step = Number(db.settings.slotMinutes) || 30;
@@ -74,7 +75,7 @@ export function calendarView(ctx) {
       go(`bookings/new?date=${date}&time=${fromMin(t)}`);
     };
     tl.querySelectorAll('[data-booking]').forEach((el) => (el.onclick = () => go(`booking/${el.dataset.booking}`)));
-    tl.querySelectorAll('[data-blockid]').forEach((el) => (el.onclick = () => blockSheet({ block: db.blocks.find((b) => b.id === el.dataset.blockid) })));
+    if (can('calendar.block')) tl.querySelectorAll('[data-blockid]').forEach((el) => (el.onclick = () => blockSheet({ block: db.blocks.find((b) => b.id === el.dataset.blockid) })));
   }
 }
 
@@ -116,8 +117,11 @@ function timeline(date) {
     if (iv.type === 'booking') {
       const b = iv.ref, c = customerOf(b) || {};
       const w = 100 / lanes;
-      html += `<div class="tl-ev booking ${STATUS[b.status]?.cls || ''}" data-booking="${b.id}" style="top:${top}px;height:${h}px;left:calc(${iv.lane * w}% + 6px);right:auto;width:calc(${w}% - 12px);z-index:2">
-        <b>${esc(c.name || 'Customer')}${c.babyName ? ' · ' + esc(c.babyName) : ''}</b>${esc(fmtTime(b.start))}–${esc(fmtTime(b.end))} · ${esc(b.pkgName)}</div>`;
+      const pos = `top:${top}px;height:${h}px;left:calc(${iv.lane * w}% + 6px);right:auto;width:calc(${w}% - 12px);z-index:2`;
+      html += canSeeBooking(b)
+        ? `<div class="tl-ev booking ${STATUS[b.status]?.cls || ''}" data-booking="${b.id}" style="${pos}">
+        <b>${esc(c.name || 'Customer')}${c.babyName ? ' · ' + esc(c.babyName) : ''}</b>${esc(fmtTime(b.start))}–${esc(fmtTime(b.end))} · ${esc(b.pkgName)}</div>`
+        : `<div class="tl-ev block" style="${pos};pointer-events:none"><b>Booked</b>${esc(fmtTime(b.start))}–${esc(fmtTime(b.end))}</div>`;
     } else {
       const cls = iv.type === 'block' ? 'block' : iv.type;
       const attr = iv.type === 'block' ? `data-blockid="${iv.ref.id}"` : '';

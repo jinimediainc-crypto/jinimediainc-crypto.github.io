@@ -2,20 +2,22 @@ import { db, get, upsert, remove, saveSettings } from '../store.js';
 import { esc, fmtMoney, fmtDateShort, openSheet, formData, toast, confirmDialog, options, todayStr, addDays, fmtDuration, num, emptyState } from '../util.js';
 import { PACKAGE_TYPES } from '../bookings.js';
 import { go, refresh } from '../nav.js';
+import { can, audit } from '../auth.js';
 
 export function packagesView(ctx) {
   if (!db.settings.packagesReviewed) saveSettings({ packagesReviewed: true });
   const f = ctx.query.t || 'all';
-  const actions = ctx.title('Packages & pricing', { actions: `<button class="btn btn-primary btn-sm" data-add>＋ Add</button>` });
-  actions.querySelector('[data-add]').onclick = () => packageSheet(null, f !== 'all' ? f : 'session');
+  const M = can('packages.manage');
+  const actions = ctx.title('Packages & pricing', { actions: M ? `<button class="btn btn-primary btn-sm" data-add>＋ Add</button>` : '' });
+  actions.querySelector('[data-add]') && (actions.querySelector('[data-add]').onclick = () => packageSheet(null, f !== 'all' ? f : 'session'));
   const today = todayStr();
-  const list = db.packages.filter((p) => f === 'all' || p.type === f)
+  const list = db.packages.filter((p) => (f === 'all' || p.type === f) && (M || p.active))
     .sort((a, b) => (b.active - a.active) || Object.keys(PACKAGE_TYPES).indexOf(a.type) - Object.keys(PACKAGE_TYPES).indexOf(b.type) || a.name.localeCompare(b.name));
   const used = {};
   db.bookings.forEach((b) => (used[b.packageId] = (used[b.packageId] || 0) + 1));
 
   ctx.el.innerHTML = `<div class="stack">
-    <div class="banner"><span class="ico">💡</span><div class="spacer"><b>Base rate: ${fmtMoney(db.settings.perPhotoPrice)} per photo</b><div class="muted">Used for “Per photo” bookings and extra photos beyond a package. Change in Settings → Pricing.</div></div></div>
+    <div class="banner"><span class="ico">💡</span><div class="spacer"><b>Base rate: ${fmtMoney(db.settings.perPhotoPrice)} per photo</b><div class="muted">Used for “Per photo” bookings and extra photos beyond a package.${M ? ' Change in Settings → Pricing.' : ''}</div></div></div>
     <div class="seg">${[['all', 'All'], ...Object.entries(PACKAGE_TYPES)].map(([k, l]) => `<button data-t="${k}" class="${k === f ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">
       ${list.length ? list.map((p) => {
@@ -28,10 +30,10 @@ export function packagesView(ctx) {
             <div class="right"><b style="font-size:18px">${p.type === 'per_photo' ? fmtMoney(p.extraPhotoPrice || db.settings.perPhotoPrice) : fmtMoney(p.price)}</b><div class="muted">${p.type === 'per_photo' ? 'per photo' : p.type === 'monthly' ? `${p.sessions} sessions` : 'per session'}</div></div></div>
           <p class="muted" style="margin:8px 0">${[p.photos ? `${p.photos} edited photos${p.type === 'monthly' ? ' / session' : ''}` : '', fmtDuration(num(p.durationMin) || 60), p.type !== 'per_photo' ? `extra ${fmtMoney(p.extraPhotoPrice === '' || p.extraPhotoPrice == null ? db.settings.perPhotoPrice : p.extraPhotoPrice)}/photo` : '', p.type === 'festival' && (p.validFrom || p.validTo) ? `${p.validFrom ? fmtDateShort(p.validFrom) : '…'} – ${p.validTo ? fmtDateShort(p.validTo) : '…'}` : ''].filter(Boolean).map(esc).join(' · ')}</p>
           ${p.description ? `<p style="font-size:14px">${esc(p.description)}</p>` : ''}
-          <div class="row"><span class="muted spacer">${used[p.id] || 0} booking${used[p.id] === 1 ? '' : 's'}</span>
+          ${M ? `<div class="row"><span class="muted spacer">${used[p.id] || 0} booking${used[p.id] === 1 ? '' : 's'}</span>
             <button class="btn btn-sm btn-ghost" data-toggle="${p.id}">${p.active ? 'Hide' : 'Show'}</button>
             <button class="btn btn-sm btn-ghost" data-dup="${p.id}">Copy</button>
-            <button class="btn btn-sm btn-soft" data-edit="${p.id}">Edit</button></div>
+            <button class="btn btn-sm btn-soft" data-edit="${p.id}">Edit</button></div>` : ''}
         </div>`;
       }).join('') : emptyState('🎁', 'No packages', 'Add a package to start taking bookings.')}
     </div>
@@ -91,14 +93,15 @@ export function packageSheet(p = null, type = 'session') {
     if (d.type !== 'monthly') d.sessions = 1;
     if (d.type !== 'festival') { d.validFrom = ''; d.validTo = ''; }
     if (d.type === 'festival' && d.validFrom && d.validTo && d.validTo < d.validFrom) return toast('“Valid till” must be after “Valid from”', 'err');
-    upsert('packages', { ...x, ...d, price: num(d.price), photos: num(d.photos), sessions: Math.max(1, num(d.sessions)), durationMin: num(d.durationMin) || 60 });
+    const saved = upsert('packages', { ...x, ...d, price: num(d.price), photos: num(d.photos), sessions: Math.max(1, num(d.sessions)), durationMin: num(d.durationMin) || 60 });
+    audit(p?.id ? 'package.edit' : 'package.create', `${saved.name} · ₹${saved.price}`, saved.id);
     sh.close(); toast('Package saved'); refresh();
   };
   const del = sh.el.querySelector('[data-del]');
   if (del) del.onclick = async () => {
     const n = db.bookings.filter((b) => b.packageId === p.id).length;
     if (await confirmDialog(n ? `${n} bookings used this package. They keep their price, but you may prefer “Hide”. Delete anyway?` : `Delete “${p.name}”?`, { ok: 'Delete', danger: true })) {
-      remove('packages', p.id); sh.close(); toast('Deleted'); refresh();
+      remove('packages', p.id); audit('package.delete', p.name, p.id); sh.close(); toast('Deleted'); refresh();
     }
   };
 }

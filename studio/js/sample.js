@@ -4,6 +4,7 @@ import { todayStr, addDays, addMonths, fromMin, toMin } from './util.js';
 import { pricingFromPackage, saveBooking, addPayment, setStatus, findOrCreateCustomer } from './bookings.js';
 import { ensureLedgers, postVoucher, L } from './accounts.js';
 import { dayHours } from './schedule.js';
+import { silently } from './events.js';
 
 export function seedPackages() {
   if (db.packages.length) return;
@@ -28,7 +29,9 @@ function nextOpenDay(d, dir = 1) {
   return d;
 }
 
-export function loadSampleData() {
+export function loadSampleData() { return silently(loadSample); }
+
+function loadSample() {
   ensureLedgers();
   seedPackages();
   const s = db.settings;
@@ -38,7 +41,9 @@ export function loadSampleData() {
     upsert('staff', { name: 'Neha Shah', role: 'Assistant', phone: '9800000011', salary: 15000, paidLeaves: 1, joinDate: addMonths(todayStr(), -14), active: true, defaultOnShoots: true }),
     upsert('staff', { name: 'Imran Khan', role: 'Editor', phone: '9800000012', salary: 18000, paidLeaves: 1, joinDate: addMonths(todayStr(), -8), active: true }),
     upsert('staff', { name: 'Pooja Patel', role: 'Reception', phone: '9800000013', salary: 12000, paidLeaves: 1.5, joinDate: addMonths(todayStr(), -3), active: true }),
+    upsert('staff', { name: 'Arjun Rao', role: 'Photographer', phone: '9800000014', salary: 22000, paidLeaves: 1, joinDate: addMonths(todayStr(), -20), active: true }),
   ];
+  let n = 0;
   const today = todayStr();
   const people = [
     ['Priya Mehta', '9811111101', 'Aarav', addMonths(today, -6)],
@@ -54,7 +59,7 @@ export function loadSampleData() {
     const dur = p.durationMin || 60;
     const b = {
       customerId: people[ci].id, ...pricingFromPackage(p), date, start, end: fromMin(toMin(start) + dur),
-      photos: photos ?? (p.photos || 10), addons: 0, discount: 0, status: 'confirmed', notes, staffIds: [staff[0].id],
+      photos: photos ?? (p.photos || 10), addons: 0, discount: 0, status: 'confirmed', notes, staffIds: n++ % 2 === 0 ? [staff[3].id, staff[0].id] : [staff[0].id],
       payments: [], notifications: [], gstRate: 0,
     };
     saveBooking(b);

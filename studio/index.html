@@ -23,14 +23,16 @@
         <a href="#/home" data-nav="home"><span>🏠</span>Home</a>
         <a href="#/calendar" data-nav="calendar"><span>📅</span>Calendar</a>
         <a href="#/bookings" data-nav="bookings"><span>📸</span>Bookings</a>
-        <a href="#/customers" data-nav="customers"><span>👶</span>Customers</a>
+        <a href="#/customers" data-nav="customers" data-perm="customers.contact customers.edit"><span>👶</span>Customers</a>
         <a href="#/packages" data-nav="packages"><span>🎁</span>Packages</a>
-        <a href="#/accounts" data-nav="accounts"><span>📒</span>Accounts</a>
+        <a href="#/accounts" data-nav="accounts" data-perm="accounts.view"><span>📒</span>Accounts</a>
         <a href="#/hr" data-nav="hr"><span>👥</span>HR &amp; Payroll</a>
+        <a href="#/messages" data-nav="messages" data-perm="customers.contact"><span>💬</span>Messages <i class="nav-badge" data-msgcount hidden></i></a>
         <a href="#/settings" data-nav="settings"><span>⚙️</span>Settings</a>
         <a href="#/help" data-nav="help"><span>❓</span>Guide</a>
       </nav>
-      <a class="btn btn-primary btn-block" href="#/bookings/new">＋ New booking</a>
+      <button class="user-chip" data-userchip hidden aria-label="Signed-in user"></button>
+      <a class="btn btn-primary btn-block" href="#/bookings/new" data-perm="bookings.create">＋ New booking</a>
     </aside>
 
     <div class="main">
@@ -38,6 +40,7 @@
         <button id="back-btn" class="icon-btn" aria-label="Back" hidden>‹</button>
         <h1 id="title">Studio Desk</h1>
         <div id="top-actions" class="top-actions"></div>
+        <button class="user-chip user-chip-top" data-userchip hidden aria-label="Signed-in user"></button>
       </header>
       <main id="view" tabindex="-1"><div class="loading">Loading…</div></main>
     </div>
@@ -45,9 +48,9 @@
     <nav class="tabbar" aria-label="Main">
       <a href="#/home" data-nav="home"><span>🏠</span>Home</a>
       <a href="#/calendar" data-nav="calendar"><span>📅</span>Calendar</a>
-      <a href="#/bookings/new" class="tab-fab" aria-label="New booking"><span>＋</span></a>
+      <a href="#/bookings/new" class="tab-fab" aria-label="New booking" data-perm="bookings.create"><span>＋</span></a>
       <a href="#/bookings" data-nav="bookings"><span>📸</span>Bookings</a>
-      <a href="#/more" data-nav="more"><span>☰</span>More</a>
+      <a href="#/more" data-nav="more"><span>☰<i class="nav-badge" data-msgcount hidden></i></span>More</a>
     </nav>
   </div>
 
