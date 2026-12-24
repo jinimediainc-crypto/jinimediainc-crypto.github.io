@@ -8,7 +8,8 @@ const path = require('path');
 
 const REPO = path.resolve(__dirname, '..');
 const config = JSON.parse(fs.readFileSync(path.join(REPO, 'firebase.json'), 'utf8')).hosting;
-const PUBLIC = path.join(REPO, config.public);
+// SERVE_DIR serves another copy of the site (e.g. an old version to compare screenshots against)
+const PUBLIC = process.env.SERVE_DIR ? path.resolve(process.env.SERVE_DIR) : path.join(REPO, config.public);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain' };
 
 // Firebase "source" globs: ** any depth, * one path segment, ? one char, @(a|b) alternatives

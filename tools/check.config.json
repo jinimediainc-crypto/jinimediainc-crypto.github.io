@@ -1,0 +1,19 @@
+{
+  "appDir": "studio",
+  "entries": ["js/app.js", "js/routes.js", "js/book.js"],
+  "layers": {
+    "core": ["core"],
+    "domain": ["core", "domain"],
+    "services": ["core", "domain", "services"],
+    "ui": ["core", "domain", "ui"],
+    "views": ["core", "domain", "services", "ui", "views"]
+  },
+  "e2eModules": "tests/e2e/modules.json",
+  "e2eSpecs": "tests/e2e/specs",
+  "appVersionFile": "js/views/settings/index.js",
+  "allowDuplicateNames": [],
+  "allowDuplicateSelectors": [],
+  "cloneMinTokens": 50,
+  "maxModuleLines": 450,
+  "inlineStyleBudget": 62
+}

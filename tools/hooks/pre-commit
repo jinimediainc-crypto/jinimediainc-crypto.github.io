@@ -1,0 +1,11 @@
+#!/bin/sh
+# Blocks a commit that breaks the structure rules. Enable once per clone:  npm run hooks
+# Skip in an emergency with:  git commit --no-verify
+set -e
+node tools/check.js --staged
+if [ -x node_modules/.bin/eslint ]; then
+  files=$(git diff --cached --name-only --diff-filter=ACM -- '*.js' '*.mjs')
+  [ -z "$files" ] || node_modules/.bin/eslint $files
+else
+  echo "pre-commit: eslint not installed – run npm install to lint on commit"
+fi
