@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   check:
-    name: Structure, lint, relay tests
+    name: Structure, lint, hosting parity, relay tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,6 +27,7 @@ jobs:
       - run: npm ci
       - run: npm run check   # layers, duplicates, clones, CSS, precache list, versions, CSP
       - run: npm run lint
+      - run: npm run test:hosting   # vercel.json serves exactly like firebase.json
       - run: npm run test:relay
 
   e2e:

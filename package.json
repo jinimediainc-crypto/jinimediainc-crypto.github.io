@@ -8,20 +8,23 @@
     "check": "node tools/check.js",
     "fix": "node tools/check.js --fix",
     "lint": "eslint .",
-    "test": "npm run check && npm run lint && npm run test:relay && npm run test:e2e",
+    "test": "npm run check && npm run lint && npm run test:hosting && npm run test:relay && npm run test:e2e",
     "test:e2e": "node tests/e2e/run.js",
+    "test:hosting": "node tests/hosting/parity.test.js",
     "test:visual": "node tests/visual/snap.js",
     "test:relay": "node --experimental-strip-types --no-warnings supabase/functions/send-whatsapp/index.test.ts",
     "test:sql": "bash supabase/tests/run.sh",
     "bump": "node tools/bump.js",
     "hooks": "git config core.hooksPath tools/hooks",
-    "deploy": "npx --yes firebase-tools deploy --only hosting"
+    "deploy": "npx --yes firebase-tools deploy --only hosting",
+    "deploy:vercel": "npx --yes vercel deploy --prod"
   },
   "engines": {
     "node": ">=22.6"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
+    "@vercel/routing-utils": "^6.6.6",
     "eslint": "^9.39.0",
     "globals": "^16.0.0",
     "playwright": "1.63.0"

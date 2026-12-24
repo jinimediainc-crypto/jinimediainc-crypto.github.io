@@ -68,6 +68,16 @@ Then open `http://localhost:8080/`. `npm run dev` serves `studio/` with the same
 2. Deploy by hand: `npx firebase-tools login`, then `npm run deploy`.
 3. Or let GitHub deploy: run `npx firebase-tools init hosting:github` (it creates a service account and stores it as a GitHub secret), name the secret `FIREBASE_SERVICE_ACCOUNT_MIRACLESTUDIO`. From then on every push to `main` that passes the tests goes live, and every pull request gets a 7-day preview link.
 
+### Alternative: Vercel
+
+`vercel.json` is ready: same folder, same security and cache headers (`npm run test:hosting` proves they match `firebase.json` for every file), and the build runs the same `node tools/check.js` gate. Nothing to install, no build step.
+
+1. On [vercel.com](https://vercel.com) → **Add New → Project** → import this GitHub repository. Leave Framework = *Other*; `vercel.json` sets the rest. Name the project `miraclestudio` to get `miraclestudio.vercel.app` (if the name is free).
+2. Every push then deploys: `main` → production, other branches and pull requests → preview links. No GitHub secret needed. (Or deploy by hand: `npm run deploy:vercel`.)
+3. **Plan:** Vercel's free *Hobby* plan is for personal, non-commercial use only. A studio's business app needs **Pro** (paid, per team member). Firebase's free plan has no such limit, which is why Firebase stays the default.
+
+Pick **one** address for real use – the app's data stays in the browser per address, so changing address later means Backup/Restore on every device. Best: a custom domain (e.g. `app.<studio>.in`) pointed at either host; then you can switch hosts any time without touching the data.
+
 **Moving from the old GitHub Pages address:** data lives in each browser per web address, so on every device open the old app → Settings → Backup, then the new address → Settings → Restore. If the WhatsApp relay is in use, set its `ALLOWED_ORIGINS` to `https://miraclestudio.web.app`.
 
 **When you change app files:** run `npm run bump` (the pre-commit hook insists). Installed apps then show an "Update" toast.

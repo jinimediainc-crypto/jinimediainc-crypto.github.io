@@ -92,6 +92,7 @@ Files load in this order (both `index.html` and `book.html`): `base` (tokens, th
 | `npm run fix`           | regenerates derived data: `sw.js` precache list and the CSP hashes in `firebase.json`        |
 | `npm run lint`          | ESLint: undefined/unused names, shadowed imports, `const`, `===`                             |
 | `npm run test:e2e`      | 4 specs, ~135 checks, in a real browser against the production headers                       |
+| `npm run test:hosting`  | `vercel.json` gives every file the same headers as `firebase.json` (CSP hashes in both are kept in sync by `npm run fix`) |
 | `npm run test:visual`   | `npm run test:visual before` → change → `npm run test:visual after before`                   |
 | `npm run bump`          | bumps `sw.js`, `APP_VERSION` and `package.json` together (`patch` / `minor` / `major` / `x.y.z`) |
 | `npm run hooks`         | once per clone: the pre-commit hook runs `check --staged` + ESLint on staged files           |
@@ -102,7 +103,7 @@ The inline-style budget only goes down: when you remove some, the check tells yo
 
 CI (`.github/workflows/studio.yml`) runs check, lint, relay tests, e2e and the SQL/RLS tests on every push and
 pull request, deploys `main` to https://miraclestudio.web.app and posts a preview link on pull requests.
-Firebase's own `predeploy` also runs `node tools/check.js`, so a manual deploy cannot ship a broken tree.
+Firebase's `predeploy` and Vercel's `buildCommand` both run `node tools/check.js`, so no deploy can ship a broken tree.
 
 ## Checklist for a change
 

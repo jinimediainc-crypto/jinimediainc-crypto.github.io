@@ -228,19 +228,23 @@ if (STAGED) {
   if (staged.length && !bumped) fail('version', `app files changed (${staged.length}) but the version was not bumped – installed apps would not update. Run: node tools/bump.js && git add -A`);
 }
 
-// 8. Content-Security-Policy allows exactly the inline scripts we ship
-const fbPath = path.join(REPO, 'firebase.json');
-const fb = JSON.parse(read(fbPath));
-const csp = fb.hosting.headers.flatMap((h) => h.headers).find((h) => h.key === 'Content-Security-Policy');
+// 8. Content-Security-Policy allows exactly the inline scripts we ship – in every hosting config (Firebase, Vercel)
 const hashes = [];
 for (const html of walk(APP, '.html')) for (const m of read(html).matchAll(/<script>([\s\S]*?)<\/script>/g)) hashes.push(`'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`);
-const inCsp = (csp.value.match(/'sha256-[^']+'/g) || []);
-if (hashes.sort().join() !== inCsp.sort().join()) {
-  if (FIX) {
-    csp.value = csp.value.replace(/script-src [^;]+/, `script-src 'self'${hashes.length ? ' ' + hashes.join(' ') : ''}`);
-    fs.writeFileSync(fbPath, JSON.stringify(fb, null, 2) + '\n');
-    console.log('fixed: CSP script hashes in firebase.json');
-  } else fail('csp', `inline <script> hashes changed – the browser would block them. Run: node tools/check.js --fix`);
+const scriptSrc = `script-src 'self'${hashes.length ? ' ' + hashes.sort().join(' ') : ''}`;
+for (const name of ['firebase.json', 'vercel.json']) {
+  const file = path.join(REPO, name);
+  if (!fs.existsSync(file)) continue;
+  const text = read(file);
+  const current = (text.match(/Content-Security-Policy"[^}]*?script-src [^;"]+/) || [''])[0];
+  const inCsp = current.match(/'sha256-[^']+'/g) || [];
+  if (!current) fail('csp', `${name} has no Content-Security-Policy header with script-src`);
+  else if (inCsp.sort().join() !== hashes.join()) {
+    if (FIX) {
+      fs.writeFileSync(file, text.replace(current, current.replace(/script-src [^;"]+$/, scriptSrc)));
+      console.log(`fixed: CSP script hashes in ${name}`);
+    } else fail('csp', `${name}: inline <script> hashes changed – the browser would block them. Run: node tools/check.js --fix`);
+  }
 }
 
 // ---------------------------------------------------------------- report
