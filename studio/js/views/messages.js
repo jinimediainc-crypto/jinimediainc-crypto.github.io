@@ -1,11 +1,12 @@
-// Messages: outbox (to send / sent / failed) and the "send now" sheet used after bookings & payments.
-import { db, get } from '../store.js';
-import { esc, toast, openSheet, emptyState, fmtDate, fmtTime, shareOrDownload } from '../util.js';
-import { TEMPLATE_INFO, gcalLink, icsFor, messageFor, openLink } from '../notify.js';
-import { customerOf } from '../bookings.js';
-import { PROVIDERS, provider, isAuto, pendingItems, renderText, sendViaLink, sendViaApi, markSent, skipItem, retryItem, processOutbox } from '../messaging.js';
-import { can, maskPhone } from '../auth.js';
-import { go, refresh } from '../nav.js';
+import { fmtDate, fmtTime } from '../core/dates.js';
+import { esc, openSheet, toast } from '../core/dom.js';
+import { go, refresh } from '../core/router.js';
+import { db, get } from '../core/store.js';
+import { can, maskPhone } from '../domain/auth.js';
+import { isAuto, markSent, pendingItems, processOutbox, provider, PROVIDERS, renderText, retryItem, sendViaApi, sendViaLink, skipItem } from '../services/messaging.js';
+import { addToGoogleCalendar, shareInvite, TEMPLATE_INFO } from '../services/notify.js';
+import { emptyState } from '../ui/kit.js';
+import { onSeg, seg } from '../ui/seg.js';
 
 const when = (iso) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const kindLabel = (k) => TEMPLATE_INFO[k]?.label || k;
@@ -31,7 +32,7 @@ function itemRow(m, { actions = true } = {}) {
       ${m.error ? `<div class="item-sub ${m.status === 'failed' ? 'danger-t' : ''}">${esc(m.error)}</div>` : ''}
       <details><summary class="muted">Preview · ${esc(when(m.sentAt || m.createdAt))}</summary><pre class="msg-preview">${esc(renderText(m))}</pre></details>
     </div>
-    <div class="item-side">${status}<div class="row-wrap" style="justify-content:flex-end">${btns}</div></div>
+    <div class="item-side">${status}<div class="row-wrap justify-end">${btns}</div></div>
   </div>`;
 }
 
@@ -61,11 +62,11 @@ export function messagesView(ctx) {
   ctx.el.innerHTML = `<div class="stack">
     <div class="banner"><span class="ico">${isAuto() ? '🤖' : '📲'}</span><div class="spacer"><b>${esc(PROVIDERS[p].label)}</b>
       <div class="muted">${isAuto() ? 'Automatic messages are sent by the app while it is open on any device. Scheduled ones wait for quiet hours to end.' : 'Automatic messages wait here – tap WhatsApp on each to send it from your phone.'}</div></div></div>
-    <div class="seg">${[['pending', `To send (${lists.pending.length})`], ['sent', 'Sent'], ['failed', `Failed / skipped (${lists.failed.length})`]].map(([k, l]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${seg('t', [['pending', `To send (${lists.pending.length})`], ['sent', 'Sent'], ['failed', `Failed / skipped (${lists.failed.length})`]], tab)}
     ${tab === 'pending' && lists.pending.length > 1 && !isAuto() ? '<button class="btn btn-wa" data-next>Send next ›</button>' : ''}
     <div class="card card-flush"><div class="list">${lists[tab].slice(0, 200).map((m) => itemRow(m)).join('') || emptyState(tab === 'pending' ? '✅' : '📭', tab === 'pending' ? 'Nothing waiting' : 'Nothing here yet', tab === 'pending' ? 'Messages from automation rules show up here.' : '')}</div></div>
   </div>`;
-  ctx.el.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => go(`messages?t=${b.dataset.t}`, { replace: true })));
+  onSeg(ctx.el, 't', (v) => go(`messages?t=${v}`, { replace: true }));
   const next = ctx.el.querySelector('[data-next]');
   if (next) next.onclick = () => { const m = pendingItems().find((x) => x.phone); if (m) { sendViaLink(m); refresh({ keepScroll: true }); } };
   wire(ctx.el, () => refresh({ keepScroll: true }));
@@ -79,24 +80,16 @@ export function sendNowSheet(items, { bookingId = null, title = 'Send updates' }
   const draw = () => `<div class="stack">
     <p class="muted">${isAuto() ? 'These were queued for automatic sending.' : 'Tap each to open WhatsApp with the message ready, then press Send.'}</p>
     <div class="list" style="margin:0 -16px">${items.map((m) => itemRow(db.outbox.find((x) => x.id === m.id) || m)).join('')}</div>
-    ${cal ? `<hr><h3 style="font-size:15px">Calendar</h3><div class="btn-grid"><button class="btn" data-ics>📆 Share invite (.ics)</button><button class="btn" data-gcal>➕ Google Calendar</button></div>
+    ${cal ? `<hr><h3 class="fs-15">Calendar</h3><div class="btn-grid"><button class="btn" data-ics>📆 Share invite (.ics)</button><button class="btn" data-gcal>➕ Google Calendar</button></div>
       <p class="muted">Send the invite file to the customer so their phone calendar blocks the time.</p>` : ''}
-    <div class="btn-row"><a class="btn btn-ghost" href="#/messages">All messages</a><button class="btn btn-primary" data-done>Done</button></div></div>`;
+    <div class="btn-row"><a class="btn btn-ghost" href="#/messages" data-close>All messages</a><button class="btn btn-primary" data-close>Done</button></div></div>`;
   const sh = openSheet({ title, body: draw() });
   const bind = () => {
     wire(sh.el, () => { sh.el.innerHTML = draw(); bind(); });
-    sh.el.querySelector('[data-done]').onclick = sh.close;
-    sh.el.querySelector('a[href="#/messages"]').onclick = sh.close;
     const ics = sh.el.querySelector('[data-ics]');
-    if (ics) ics.onclick = async () => {
-      const r = await shareOrDownload(`${b.no}-photoshoot.ics`, icsFor([b], { audience: 'customer' }), 'text/calendar', `Photoshoot ${fmtDate(b.date)} ${fmtTime(b.start)}`);
-      if (r === 'downloaded') toast('Invite downloaded – attach it in WhatsApp');
-    };
+    if (ics) ics.onclick = () => shareInvite(b);
     const g = sh.el.querySelector('[data-gcal]');
-    if (g) g.onclick = () => {
-      const c = customerOf(b) || {};
-      openLink(gcalLink(b, { title: `📸 ${c.name || ''}${c.babyName ? ' – ' + c.babyName : ''} (${b.pkgName})`, details: messageFor('owner', b) }));
-    };
+    if (g) g.onclick = () => addToGoogleCalendar(b);
   };
   bind();
   return sh;

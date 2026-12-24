@@ -1,7 +1,8 @@
-import { db } from '../store.js';
-import { esc, fmtMoney } from '../util.js';
-import { installHelpHtml } from '../pwa.js';
-import { can } from '../auth.js';
+import { esc } from '../core/dom.js';
+import { fmtMoney } from '../core/format.js';
+import { db } from '../core/store.js';
+import { can } from '../domain/auth.js';
+import { installHelpHtml } from '../services/pwa.js';
 
 const g = (id, icon, title, body, open = false) => `<details class="guide" id="${id}" ${open ? 'open' : ''}><summary><span>${icon}</span>${esc(title)}</summary><div class="g-body">${body}</div></details>`;
 
@@ -137,5 +138,5 @@ export function moreView(ctx) {
     ['activity', '🕵️', 'Activity log', 'Who did what', 'audit.view'],
     ['help', '📘', 'Guide & help', 'How to use the app'],
   ];
-  ctx.el.innerHTML = `<div class="card card-flush"><div class="list">${items.filter((x) => !x[4] || x[4].split(' ').some(can)).map(([h, i, t, d]) => `<a class="item" href="#/${h}"><span style="font-size:24px">${i}</span><div class="item-main"><b>${t}</b><div class="item-sub">${d}</div></div><span class="muted">›</span></a>`).join('')}</div></div>`;
+  ctx.el.innerHTML = `<div class="card card-flush"><div class="list">${items.filter((x) => !x[4] || x[4].split(' ').some(can)).map(([h, i, t, d]) => `<a class="item" href="#/${h}"><span class="fs-24">${i}</span><div class="item-main"><b>${t}</b><div class="item-sub">${d}</div></div><span class="muted">›</span></a>`).join('')}</div></div>`;
 }

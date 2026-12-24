@@ -38,7 +38,7 @@ module.exports = {
 
     step('PIN lock');
     await M(async () => {
-      const { saveSettings, flushNow } = await __m('store'); const { sha256 } = await __m('util');
+      const { saveSettings, flushNow } = await __m('store'); const { sha256 } = await __m('encode');
       saveSettings({ pinHash: await sha256('studio-desk:1234'), pinLength: 4 }); await flushNow();
     });
     await page.reload();

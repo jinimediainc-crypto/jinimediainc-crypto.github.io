@@ -1,0 +1,38 @@
+/* Everything that floats above the page: sheets, toasts, lock screen and onboarding. */
+.sheet-wrap { position: fixed; inset: 0; z-index: 100; display: flex; align-items: flex-end; justify-content: center; }
+.sheet-backdrop { position: absolute; inset: 0; background: rgba(20, 12, 18, .45); opacity: 0; transition: opacity .2s; }
+.sheet { position: relative; width: 100%; max-width: 620px; max-height: 92vh; background: var(--surface); border-radius: 20px 20px 0 0; display: flex; flex-direction: column; transform: translateY(30px); opacity: 0; transition: transform .2s, opacity .2s; padding-bottom: var(--safe-b); }
+.sheet-wide { max-width: 860px; }
+.sheet-wrap.open .sheet-backdrop { opacity: 1; }
+.sheet-wrap.open .sheet { transform: none; opacity: 1; }
+.sheet-head { display: flex; align-items: center; gap: 8px; padding: 14px 12px 8px 18px; border-bottom: 1px solid var(--line); }
+.sheet-head h2 { font-size: 17px; flex: 1; }
+.sheet-body { padding: 16px 18px 20px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+@media (min-width: 720px) {
+  .sheet-wrap { align-items: center; padding: 20px; }
+  .sheet { border-radius: 20px; max-height: 88vh; }
+}
+.confirm-msg { font-size: 15px; }
+
+#toast-root { position: fixed; left: 50%; bottom: calc(var(--tabbar-h) + var(--safe-b) + 14px); transform: translateX(-50%); z-index: 200; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; width: max-content; max-width: 92vw; }
+.toast { background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-weight: 600; font-size: 14px; opacity: 0; transform: translateY(8px); transition: all .25s; box-shadow: var(--shadow); pointer-events: auto; }
+.toast.show { opacity: 1; transform: none; }
+.toast-err { background: var(--danger); color: #fff; }
+.toast-action .btn { margin-left: 8px; }
+@media (min-width: 960px) { #toast-root { bottom: 24px; } }
+
+.overlay { position: fixed; inset: 0; z-index: 300; background: var(--bg); overflow-y: auto; display: flex; align-items: flex-start; justify-content: center; padding: calc(24px + env(safe-area-inset-top, 0px)) 16px 40px; }
+.overlay-card { width: 100%; max-width: 560px; }
+.lock { text-align: center; padding-top: 10vh; }
+.pin-dots { display: flex; gap: 14px; justify-content: center; margin: 18px 0 24px; }
+.pin-dots i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--primary); }
+.pin-dots i.on { background: var(--primary); }
+.keypad { display: grid; grid-template-columns: repeat(3, 72px); gap: 14px; justify-content: center; }
+.keypad button { height: 72px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); font: inherit; font-size: 24px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.keypad button:active { background: var(--primary-soft); }
+.shake { animation: shake .35s; }
+@keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+.wiz-steps { display: flex; gap: 6px; margin: 8px 0 18px; }
+.wiz-steps i { flex: 1; height: 5px; border-radius: 4px; background: var(--line); }
+.wiz-steps i.on { background: var(--primary); }
+.hero-ico { font-size: 54px; }

@@ -1,0 +1,51 @@
+/* App shell: top bar, tab bar, sidebar, user chip and nav badges. */
+#app { min-height: 100vh; }
+.main { min-width: 0; }
+.topbar {
+  position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px; background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line);
+}
+.topbar h1 { font-size: 20px; font-weight: 760; letter-spacing: -.01em; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-actions { display: flex; gap: 6px; }
+#view { padding: 16px 16px calc(var(--tabbar-h) + var(--safe-b) + 24px); max-width: 1180px; margin: 0 auto; outline: none; }
+.loading { padding: 40px; text-align: center; color: var(--muted); }
+
+.tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(5, 1fr);
+  height: calc(var(--tabbar-h) + var(--safe-b)); padding-bottom: var(--safe-b); background: var(--surface); border-top: 1px solid var(--line);
+}
+.tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; color: var(--muted); font-weight: 600; }
+.tabbar a span { font-size: 20px; line-height: 1; filter: grayscale(1); opacity: .75; position: relative; }
+.tabbar a.active { color: var(--primary); }
+.tabbar a.active span { filter: none; opacity: 1; background: var(--primary-soft); border-radius: 999px; padding: 4px 16px; }
+.tabbar .tab-fab span { width: 52px; height: 52px; border-radius: 50%; background: var(--primary); color: var(--primary-ink); display: grid; place-items: center; font-size: 28px; font-weight: 400; filter: none; opacity: 1; box-shadow: 0 6px 16px color-mix(in srgb, var(--primary) 38%, transparent); margin-top: -18px; }
+
+.sidebar { display: none; }
+@media (min-width: 960px) {
+  #app { display: grid; grid-template-columns: 240px 1fr; }
+  .tabbar { display: none; }
+  #view { padding-bottom: 40px; padding-left: 28px; padding-right: 28px; }
+  .topbar { padding-left: 28px; padding-right: 28px; }
+  .sidebar { display: flex; flex-direction: column; gap: 18px; position: sticky; top: 0; height: 100vh; padding: 18px 14px; background: var(--surface); border-right: 1px solid var(--line); }
+  .brand { display: flex; gap: 10px; align-items: center; padding: 4px 6px; }
+  .brand img { border-radius: 10px; }
+  .brand small { display: block; font-size: 12px; }
+  .brand strong { display: block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sidebar nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+  .sidebar nav a { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 10px; color: var(--ink); font-weight: 550; }
+  .sidebar nav a:hover { background: var(--surface-2); }
+  .sidebar nav a.active { background: var(--primary-soft); color: var(--primary); }
+}
+
+.nav-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #e0245e; color: #fff; font-size: 11px; font-style: normal; font-weight: 700; margin-left: auto; }
+.tabbar .nav-badge { position: absolute; transform: translate(14px, -6px); margin: 0; }
+.user-chip { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 3px 10px 3px 3px; font: inherit; color: var(--ink); cursor: pointer; text-align: left; min-width: 0; }
+.user-chip .avatar { width: 30px; height: 30px; font-size: 12px; }
+.user-chip .uc-text { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.user-chip .uc-text b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-chip .uc-text small { font-size: 11px; }
+.user-chip-top { padding: 2px; }
+.user-chip-top .uc-text { display: none; }
+@media (min-width: 960px) { .user-chip-top { display: none !important; } .sidebar .user-chip { width: 100%; border-radius: 12px; padding: 6px; } }
+.tabbar .tab-fab[hidden] { display: flex !important; visibility: hidden; }

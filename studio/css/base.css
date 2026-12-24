@@ -1,0 +1,72 @@
+/* Design tokens, light/dark/high-contrast themes, reset and typography helpers. */
+:root {
+  --bg: #faf7f5;
+  --surface: #ffffff;
+  --surface-2: #f6f1f3;
+  --ink: #241b22;
+  --muted: #6e6470;
+  --line: #ece3e8;
+  --primary: #8e3b6b;
+  --primary-hover: #7a2f5b;
+  --primary-ink: #ffffff;
+  --primary-soft: #f6e8f0;
+  --accent: #e0784a;
+  --ok: #17784a;
+  --ok-soft: #e3f5ec;
+  --warn: #9a5b00;
+  --warn-soft: #fff2dc;
+  --danger: #b42318;
+  --danger-soft: #fde8e8;
+  --info: #1e5ba8;
+  --info-soft: #e6f0fb;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --shadow: 0 1px 2px rgba(36, 27, 34, .06), 0 4px 16px rgba(36, 27, 34, .06);
+  --tabbar-h: 64px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+}
+/* dark mode follows the device setting or the choice in Settings → Appearance (js/theme.js) */
+:root[data-theme="dark"] {
+  --bg: #17121a; --surface: #211a24; --surface-2: #2a2230; --ink: #f3edf2; --muted: #b3a8b4; --line: #382e3d;
+  --primary: #d98ab8; --primary-hover: #e7a4cb; --primary-ink: #2a0f1f; --primary-soft: #3a2433;
+  --ok: #63d3a0; --ok-soft: #173327; --warn: #f0b85a; --warn-soft: #3a2c12; --danger: #ff8a80; --danger-soft: #3d1d1d;
+  --info: #8ab8f0; --info-soft: #1b2a3d; --shadow: 0 1px 2px rgba(0,0,0,.3);
+  color-scheme: dark;
+}
+/* high contrast (Settings → Appearance, or the device's "increase contrast" setting) */
+:root[data-contrast="more"] {
+  --ink: #0f0a0e; --muted: #3a3239; --line: #857a86; --surface-2: #efe9ed; --shadow: none;
+  --ok: #0b5530; --warn: #6a3f00; --danger: #8c1810; --info: #133f78;
+}
+:root[data-theme="dark"][data-contrast="more"] {
+  --bg: #0d0a0f; --surface: #17121a; --surface-2: #231c27; --ink: #ffffff; --muted: #e4dbe4; --line: #9a8f9e;
+  --ok: #8af0c0; --warn: #ffd28a; --danger: #ffb0a8; --info: #b4d4ff;
+}
+[data-contrast="more"] .card, [data-contrast="more"] .kpi, [data-contrast="more"] .btn, [data-contrast="more"] input,
+[data-contrast="more"] select, [data-contrast="more"] textarea, [data-contrast="more"] .slot, [data-contrast="more"] fieldset { border-width: 2px; }
+[data-contrast="more"] .badge { box-shadow: inset 0 0 0 1px currentColor; }
+[data-contrast="more"] .muted, [data-contrast="more"] .item-sub, [data-contrast="more"] .field > span { font-weight: 560; }
+[data-contrast="more"] p a, [data-contrast="more"] .hint a, [data-contrast="more"] dd a { text-decoration: underline; text-underline-offset: 2px; }
+[data-contrast="more"] :focus-visible { outline-width: 3px !important; outline-offset: 2px !important; }
+[data-contrast="more"] .tabbar a { color: var(--ink); }
+[data-contrast="more"] .tabbar a span { filter: none; opacity: 1; }
+[data-contrast="more"] .seg .on { box-shadow: inset 0 0 0 2px var(--ink); }
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-family: var(--font); font-size: 15px; line-height: 1.45; background: var(--bg); color: var(--ink); -webkit-tap-highlight-color: transparent; }
+body.no-scroll { overflow: hidden; }
+a { color: var(--primary); text-decoration: none; }
+h1, h2, h3, h4 { margin: 0; line-height: 1.25; }
+p { margin: 0 0 .6em; }
+small, .muted { color: var(--muted); }
+.muted { font-size: 13px; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+.hidden, [hidden] { display: none !important; }
+.nowrap { white-space: nowrap; }
+.right { text-align: right; }
+.num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.strong { font-weight: 650; }
+.ok { color: var(--ok); } .danger-t { color: var(--danger); } .warn-t { color: var(--warn); }

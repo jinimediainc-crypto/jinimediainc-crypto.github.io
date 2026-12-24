@@ -1,5 +1,6 @@
-// Public booking request page. Studio config arrives in the URL (#c=...), request goes back via WhatsApp.
-import { esc, b64urlDecode, b64urlEncode, todayStr, addDays, parseDate, toMin, fromMin, fmtTime, fmtDate, toast } from './util.js';
+import { addDays, fmtDate, fmtTime, fromMin, parseDate, todayStr, toMin } from './core/dates.js';
+import { esc, toast } from './core/dom.js';
+import { b64urlDecode, b64urlEncode } from './core/encode.js';
 
 const TYPE = { per_photo: 'Per photo', session: 'Session', monthly: 'Monthly plan', festival: 'Festival special' };
 const money = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n || 0);
@@ -17,7 +18,7 @@ if (!cfg) {
   view.innerHTML = `<div class="empty" style="padding-top:20vh"><div class="empty-icon">🔗</div><h3>Booking link incomplete</h3><p>Please ask the studio to send you their booking link again.</p></div>`;
 } else {
   document.title = `Book a photoshoot · ${cfg.n}`;
-  render();
+  renderPage();
 }
 
 function dayInfo(date) {
@@ -45,13 +46,13 @@ function pkgValid(p, date) {
   return (!from || date >= from) && (!to || date <= to);
 }
 
-function render() {
+function renderPage() {
   const st = { date: todayStr(), time: '', pkg: '' };
   // first open day
   for (let i = 0; i < 14 && !dayInfo(st.date).open; i++) st.date = addDays(st.date, 1);
 
   view.innerHTML = `<div class="stack">
-    <div class="hero"><img src="icons/icon-192.png" width="64" height="64" alt=""><h1 style="font-size:24px;margin-top:10px">${esc(cfg.n)}</h1>
+    <div class="hero"><img src="icons/icon-192.png" width="64" height="64" alt=""><h1 class="fs-24 mt-3">${esc(cfg.n)}</h1>
       <p class="muted">${esc(cfg.a || '')}${cfg.m ? ` · <a href="${esc(cfg.m)}" target="_blank" rel="noopener">Map</a>` : ''}</p>
       <p>Book your little one's photoshoot 📸</p></div>
     <form class="form" data-f novalidate>
@@ -66,7 +67,7 @@ function render() {
         <label class="field"><span>Anything we should know? (theme, outfits…)</span><textarea name="no" rows="2"></textarea></label>
       </div></div>
       <button class="btn btn-wa btn-block" style="min-height:52px;font-size:16px">Send request on WhatsApp</button>
-      <p class="muted" style="text-align:center">Opens WhatsApp with your request ready to send to ${esc(cfg.n)}.</p>
+      <p class="muted text-center">Opens WhatsApp with your request ready to send to ${esc(cfg.n)}.</p>
     </form></div>`;
 
   const f = view.querySelector('[data-f]');

@@ -13,6 +13,7 @@ module.exports = {
     step('calendar + bookings list');
     await page.goto(BASE + '#/calendar');
     await page.waitForSelector('.timeline');
+    assert(await page.$eval('.timeline', (e) => getComputedStyle(e).marginLeft) === '52px', 'day timeline keeps its hour-label gutter (no CSS name clash)');
     await widthOk('calendar');
     await page.goto(BASE + '#/bookings');
     await page.waitForSelector('.list');

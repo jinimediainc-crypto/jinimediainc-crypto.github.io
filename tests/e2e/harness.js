@@ -85,7 +85,8 @@ async function runSpec(browser, base, file, results) {
     window.__m = (n) => { if (!mods[n]) throw new Error('unknown module ' + n); return import(new URL(mods[n], location.href).href); };
   }, Object.fromEntries(Object.entries(MODULES).map(([k, v]) => [k, `/${v}`])));
   const t = makeT({ page, ctx, base, spec: name, results });
-  try { await spec.run(t); } catch (e) { results.failures.push(`${name}: crashed: ${e.message.split('\n')[0]}`); console.log('  💥', e.message.split('\n').slice(0, 3).join(' ')); }
+  const limit = (spec.timeoutSec || 180) * 1000;
+  try { await Promise.race([spec.run(t), new Promise((_, rej) => setTimeout(() => rej(new Error(`timed out after ${limit / 1000}s`)), limit))]); } catch (e) { results.failures.push(`${name}: crashed: ${e.message.split('\n')[0]}`); console.log('  💥', e.message.split('\n').slice(0, 3).join(' ')); }
   for (const e of errors) results.failures.push(`${name}: ${e}`);
   await ctx.close();
 }

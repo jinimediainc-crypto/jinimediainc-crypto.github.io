@@ -1,16 +1,29 @@
 // Offline-first service worker. Bump VERSION whenever app files change.
-const VERSION = 'studio-desk-v1.2.0';
+const VERSION = 'studio-desk-v1.3.0';
 const ASSETS = [
-  './', 'index.html', 'book.html', 'manifest.webmanifest', 'css/app.css',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
-  'js/app.js', 'js/store.js', 'js/util.js', 'js/nav.js', 'js/pwa.js', 'js/lock.js', 'js/onboarding.js', 'js/sample.js',
-  'js/accounts.js', 'js/bookings.js', 'js/schedule.js', 'js/notify.js', 'js/hr.js', 'js/bookingLink.js', 'js/book.js',
-  'js/auth.js', 'js/events.js', 'js/messaging.js', 'js/theme.js', 'js/docnum.js', 'js/documents.js', 'js/plans.js', 'js/integrity.js',
-  'js/vendor/qrcode.js',
-  'js/views/common.js', 'js/views/home.js', 'js/views/calendar.js', 'js/views/bookings.js', 'js/views/bookingForm.js',
-  'js/views/customers.js', 'js/views/packages.js', 'js/views/accounts.js', 'js/views/hr.js', 'js/views/settings.js', 'js/views/help.js',
-  'js/views/messages.js', 'js/views/team.js', 'js/views/messagingSettings.js',
-  'js/views/documents.js', 'js/views/plans.js', 'js/views/settingsExtra.js',
+  './', 'index.html', 'book.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
+  'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'css/base.css', 'css/calendar.css', 'css/components.css',
+  'css/crm.css', 'css/documents.css', 'css/forms.css', 'css/layout.css', 'css/messaging.css', 'css/overlays.css',
+  'css/settings.css', 'css/utilities.css', 'js/app.js', 'js/book.js', 'js/core/dates.js', 'js/core/dom.js',
+  'js/core/encode.js', 'js/core/events.js', 'js/core/format.js', 'js/core/router.js', 'js/core/store.js',
+  'js/domain/accounts.js', 'js/domain/auth.js', 'js/domain/bookings.js', 'js/domain/customers.js',
+  'js/domain/docnum.js', 'js/domain/documents.js', 'js/domain/hr.js', 'js/domain/integrity.js',
+  'js/domain/payments.js', 'js/domain/plans.js', 'js/domain/schedule.js', 'js/routes.js',
+  'js/services/bookingLink.js', 'js/services/messaging.js', 'js/services/notify.js', 'js/services/pwa.js',
+  'js/services/sample.js', 'js/services/theme.js', 'js/ui/customerPicker.js', 'js/ui/kit.js', 'js/ui/money.js',
+  'js/ui/seg.js', 'js/vendor/qrcode.js', 'js/views/accounts/daybook.js', 'js/views/accounts/home.js',
+  'js/views/accounts/ledgers.js', 'js/views/accounts/parts.js', 'js/views/accounts/reports.js',
+  'js/views/accounts/vouchers.js', 'js/views/activity.js', 'js/views/bookings/detail.js', 'js/views/bookings/form.js',
+  'js/views/bookings/list.js', 'js/views/bookings/notifySheet.js', 'js/views/bookings/paymentSheet.js',
+  'js/views/bookings/row.js', 'js/views/calendar/blockSheet.js', 'js/views/calendar/index.js',
+  'js/views/customers/detail.js', 'js/views/customers/list.js', 'js/views/customers/sheet.js',
+  'js/views/docs/editor.js', 'js/views/docs/list.js', 'js/views/docs/paper.js', 'js/views/docs/print.js',
+  'js/views/docs/view.js', 'js/views/help.js', 'js/views/home.js', 'js/views/hr/index.js', 'js/views/hr/payslip.js',
+  'js/views/hr/sheets.js', 'js/views/lock.js', 'js/views/messages.js', 'js/views/onboarding.js',
+  'js/views/packages/list.js', 'js/views/packages/plans.js', 'js/views/settings/appearance.js',
+  'js/views/settings/backup.js', 'js/views/settings/documents.js', 'js/views/settings/health.js',
+  'js/views/settings/index.js', 'js/views/settings/messaging.js', 'js/views/settings/reopen.js',
+  'js/views/settings/team.js', 'js/views/shell.js',
 ];
 
 self.addEventListener('install', (e) => {

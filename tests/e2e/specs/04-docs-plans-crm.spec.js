@@ -21,7 +21,7 @@ module.exports = {
   await goto('#/docs');
   await page.waitForSelector('.kpis');
   const docRows = await page.$$eval('#view .list .item b', (x) => x.map((e) => e.textContent));
-  assert(docRows.some((t) => t.startsWith('EST/')) && docRows.some((t) => t.startsWith('CM/')) && docRows.some((t) => t.startsWith('INV/')) && docRows.some((t) => t.startsWith('RCT/')), 'list shows estimate, cash memo, package invoice and receipts');
+  assert(docRows.some((r) => r.startsWith('EST/')) && docRows.some((r) => r.startsWith('CM/')) && docRows.some((r) => r.startsWith('INV/')) && docRows.some((r) => r.startsWith('RCT/')), 'list shows estimate, cash memo, package invoice and receipts');
   await shot('01-docs');
   await widthOk('documents');
 
@@ -73,7 +73,7 @@ module.exports = {
   await page.fill('[name=paidNow]', '1500');
   await page.click('form button.btn-primary');
   await page.waitForSelector('.doc');
-  let inv = await M(async () => { const { db } = await __m('store'); const { docAmounts } = await __m('documents'); const d = db.docs.filter((x) => x.type === 'invoice').pop(); return { id: d.id, no: d.no, bal: docAmounts(d).balance, pays: d.payments.length, rno: d.payments[0]?.receiptNo }; });
+  const inv = await M(async () => { const { db } = await __m('store'); const { docAmounts } = await __m('documents'); const d = db.docs.filter((x) => x.type === 'invoice').pop(); return { id: d.id, no: d.no, bal: docAmounts(d).balance, pays: d.payments.length, rno: d.payments[0]?.receiptNo }; });
   assert(inv.bal === 2500 && inv.pays === 1 && /^RCT\//.test(inv.rno), `${inv.no}: ₹1,500 received (${inv.rno}), ₹2,500 due`);
   await page.click('[data-pay]');
   await page.waitForSelector('.sheet form');
@@ -92,6 +92,11 @@ module.exports = {
   await goto('#/packages');
   await page.waitForSelector('[data-sell]');
   const firstYear = await M(async () => (await __m('store')).db.packages.find((p) => p.name.startsWith("Baby's First Year")).id);
+  await page.click(`[data-sell="${firstYear}"]`);
+  await page.waitForSelector('.sheet [data-cq]');
+  await page.click('.sheet .btn-row [data-close]');
+  await page.waitForTimeout(350);
+  assert(!(await page.$('.sheet-wrap')), 'Cancel in the footer closes the sheet');
   await page.click(`[data-sell="${firstYear}"]`);
   await page.waitForSelector('.sheet [data-cq]');
   await page.fill('.sheet [data-cq]', 'Priya');
@@ -150,13 +155,13 @@ module.exports = {
   step('customer 360');
   await goto(`#/customer/${priya}`);
   await page.waitForSelector('.hero');
-  const c360 = await M(() => ({ quick: document.querySelectorAll('.quick > *').length, stats: [...document.querySelectorAll('.stat-strip .kpi small')].map((x) => x.textContent), tl: [...document.querySelectorAll('.timeline .tl-ico')].map((x) => x.textContent).join('') }));
+  const c360 = await M(() => ({ quick: document.querySelectorAll('.quick > *').length, stats: [...document.querySelectorAll('.stat-strip .kpi small')].map((x) => x.textContent), tl: [...document.querySelectorAll('.history .hist-ico')].map((x) => x.textContent).join('') }));
   assert(c360.quick === 8, `8 quick actions for owner (${c360.quick})`);
   assert(c360.stats.join() === 'Lifetime value,Account,Next shoot,Prepaid credit', 'stat strip: value, account, next shoot, credit');
   assert(['📸', '✅', '🧾', '💵', '🎟️'].every((i) => c360.tl.includes(i)), 'timeline links shoots, receipts, invoice, cash memo and package');
   await shot('10-c360', true);
   await widthOk('customer 360');
-  for (const t of ['shoots', 'money', 'profile']) { await page.click(`[data-tab=${t}]`); await page.waitForTimeout(250); await widthOk('360 tab ' + t); }
+  for (const tab of ['shoots', 'money', 'profile']) { await page.click(`[data-seg=tab] [data-v=${tab}]`); await page.waitForTimeout(250); await widthOk('360 tab ' + tab); }
   await shot('11-c360-money', true);
 
   step('customers list segments');
@@ -188,9 +193,9 @@ module.exports = {
   await page.waitForTimeout(300);
   th = await M(async () => { const { contrast } = await __m('theme'); const p = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(); return { p, c: contrast(p, '#ffffff') }; });
   assert(th.c >= 4.5, `light coral accent auto-darkened to ${th.p} (${th.c.toFixed(2)}:1)`);
-  await page.click('[data-ap-mode] [data-v=dark]');
+  await page.click('[data-seg=ap-mode] [data-v=dark]');
   await page.waitForTimeout(300);
-  await page.click('[data-ap-contrast] [data-v=more]');
+  await page.click('[data-seg=ap-contrast] [data-v=more]');
   await page.waitForTimeout(300);
   th = await M(async () => { const { contrast } = await __m('theme'); const cs = getComputedStyle(document.documentElement); return { ls: localStorage.getItem('sd-theme').slice(0, 60), theme: document.documentElement.dataset.theme, hc: document.documentElement.dataset.contrast, c: contrast(cs.getPropertyValue('--primary').trim(), cs.getPropertyValue('--surface').trim()) }; });
   assert(th.theme === 'dark' && th.hc === 'more' && th.c >= 7, `dark + high contrast: primary ${th.c.toFixed(2)}:1 on surface (AAA) [${th.theme}/${th.hc}/${th.ls}]`);
@@ -203,9 +208,9 @@ module.exports = {
   assert(await M(() => document.documentElement.dataset.theme === 'dark' && document.documentElement.dataset.contrast === 'more'), 'theme survives reload (applied before paint)');
   await goto('#/settings?open=appearance');
   await page.waitForSelector('[data-appearance]');
-  await page.click('[data-ap-mode] [data-v=light]');
+  await page.click('[data-seg=ap-mode] [data-v=light]');
   await page.waitForTimeout(250);
-  await page.click('[data-ap-contrast] [data-v=auto]');
+  await page.click('[data-seg=ap-contrast] [data-v=auto]');
   await page.waitForTimeout(250);
   await page.click('[data-accent="#8e3b6b"]');
   await page.waitForTimeout(250);

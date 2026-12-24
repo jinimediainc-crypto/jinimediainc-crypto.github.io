@@ -127,7 +127,6 @@ module.exports = {
 
   step('Cloud API failure → retry state, error shown');
   graphFail = true;
-  const bid = await page.evaluate(() => location.hash.split('/')[2]);
   await page.click('[data-pay]');
   await page.waitForSelector('.sheet [name=amount]');
   await page.fill('.sheet [name=amount]', '500');
