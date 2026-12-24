@@ -1,0 +1,19 @@
+{
+  "accounts": "js/accounts.js",
+  "auth": "js/auth.js",
+  "bookingLink": "js/bookingLink.js",
+  "bookings": "js/bookings.js",
+  "docnum": "js/docnum.js",
+  "documents": "js/documents.js",
+  "events": "js/events.js",
+  "hr": "js/hr.js",
+  "integrity": "js/integrity.js",
+  "lock": "js/lock.js",
+  "messaging": "js/messaging.js",
+  "notify": "js/notify.js",
+  "plans": "js/plans.js",
+  "schedule": "js/schedule.js",
+  "store": "js/store.js",
+  "theme": "js/theme.js",
+  "util": "js/util.js"
+}
