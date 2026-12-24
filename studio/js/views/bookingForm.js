@@ -7,6 +7,8 @@ import { initials } from './common.js';
 import { emit } from '../events.js';
 import { can } from '../auth.js';
 import { go } from '../nav.js';
+import { usablePlans, redeemPricing, planState } from '../plans.js';
+import { saveDoc } from '../documents.js';
 
 const DURATIONS = [30, 45, 60, 75, 90, 120, 150, 180, 240];
 
@@ -33,6 +35,7 @@ export function bookingForm(ctx) {
     status: editing.status,
     notes: editing.notes || '',
     staffIds: editing.staffIds || [],
+    planId: editing.planId || null,
   } : {
     customerId: ctx.query.customer || null,
     packageId: (req?.k && get('packages', req.k)?.id) || firstPkg?.id || '',
@@ -46,7 +49,22 @@ export function bookingForm(ctx) {
     staffIds: db.staff.filter((x) => x.active !== false && x.defaultOnShoots).map((x) => x.id),
     series: true,
     advance: '', advanceMode: s.upiId ? 'upi' : 'cash',
+    planId: ctx.query.plan || null,
   };
+  // "Book it" from an estimate: carry over customer, package, add-ons and discount
+  const est = !editing && ctx.query.estimate ? get('docs', ctx.query.estimate) : null;
+  let estExtraPhotos = 0;
+  if (est) {
+    if (est.customerId) st.customerId = est.customerId;
+    const pi = est.items.find((i) => i.packageId && get('packages', i.packageId));
+    if (pi) st.packageId = pi.packageId;
+    const prods = est.items.filter((i) => !i.packageId && i.kind !== 'photo');
+    st.addons = prods.reduce((sum, i) => sum + num(i.qty || 1) * num(i.rate), 0) || '';
+    st.addonsNote = prods.map((i) => i.desc).join(', ');
+    st.discount = num(est.discount) || '';
+    estExtraPhotos = est.items.filter((i) => !i.packageId && i.kind === 'photo').reduce((n, i) => n + num(i.qty || 1), 0);
+    st.notes = [est.notes, `From estimate ${est.no}`].filter(Boolean).join(' · ');
+  }
   const newCust = { name: req?.n || '', phone: req?.p || '', babyName: req?.b || '', babyDob: req?.d || '' };
   if (!editing && req?.p) {
     const digits = String(req.p).replace(/\D/g, '').slice(-10);
@@ -60,8 +78,10 @@ export function bookingForm(ctx) {
     st.photos = initPkg.photos || (initPkg.type === 'per_photo' ? 10 : 0);
   }
   if (!st.duration) st.duration = num(s.defaultDuration) || 60;
+  if (estExtraPhotos) st.photos = num(st.photos) + estExtraPhotos;
 
   ctx.el.innerHTML = `<form class="form" novalidate data-form>
+    ${est ? `<div class="alert alert-info">📝 Booking from estimate <b>${esc(est.no)}</b> – customer, package, add-ons and discount are filled in. The estimate is marked “Converted” when you save.</div>` : ''}
     ${req ? `<div class="alert alert-info">📥 Booking request from <b>${esc(req.n || 'customer')}</b> imported from WhatsApp. Check the details, choose a free slot and save.</div>` : ''}
     <div class="cols-2">
       <div class="stack">
@@ -69,6 +89,7 @@ export function bookingForm(ctx) {
 
         <div class="card"><div class="card-head"><h3>🎁 Package</h3>${can('packages.manage') ? '<a class="btn btn-ghost btn-sm" href="#/packages">Manage</a>' : ''}</div>
           <div class="form">
+            <div data-credit></div>
             <label class="field"><span>Package</span><select name="packageId" data-pkg></select></label>
             <div class="muted" data-pkginfo></div>
             <div class="grid-2">
@@ -128,7 +149,35 @@ export function bookingForm(ctx) {
   const $ = (sel) => ctx.el.querySelector(sel);
 
   // ---------- customer ----------
+  // ---------- prepaid credit (redeem) ----------
+  function renderCredit() {
+    const box = $('[data-credit]');
+    if (!box) return;
+    const plans = st.customerId ? usablePlans(st.customerId, st.date, editing?.planId) : [];
+    if (st.planId && !plans.some((x) => x.id === st.planId)) st.planId = null;
+    f.packageId.disabled = !!st.planId;
+    if (!plans.length) { box.innerHTML = ''; return; }
+    box.innerHTML = `<div class="callout" style="margin-bottom:4px"><b>🎟️ This customer has prepaid credit</b>
+      <label class="check"><input type="radio" name="planPick" value="" ${st.planId ? '' : 'checked'}> Don’t use – charge this booking normally</label>
+      ${plans.map((x) => { const ps = planState(x, st.date); const mine = editing && editing.planId === x.id; return `<label class="check"><input type="radio" name="planPick" value="${x.id}" ${st.planId === x.id ? 'checked' : ''}> <span>Use <b>${esc(x.name)}</b> – ${mine ? 'this booking uses it · ' : ''}${ps.left} of ${x.sessions} left · valid till ${esc(fmtDate(x.expiry))}</span></label>`; }).join('')}
+    </div>`;
+    box.querySelectorAll('[name=planPick]').forEach((r) => (r.onchange = () => { st.planId = r.value || null; applyPlan(); }));
+  }
+  function applyPlan() {
+    const plan = st.planId && get('plans', st.planId);
+    if (plan && get('packages', plan.packageId)) {
+      st.packageId = plan.packageId;
+      st.duration = num(plan.durationMin) || st.duration;
+      if (![...f.duration.options].some((o) => Number(o.value) === st.duration)) f.duration.insertAdjacentHTML('beforeend', `<option value="${st.duration}">${fmtDuration(st.duration)}</option>`);
+      f.duration.value = st.duration;
+      st.photos = num(plan.photosPerSession); f.photos.value = st.photos;
+    }
+    f.packageId.disabled = !!plan;
+    renderPackages(); renderSlots(); renderSummary();
+  }
+
   function renderCustomer() {
+    renderCredit();
     const box = $('[data-cust]');
     const c = st.customerId && get('customers', st.customerId);
     if (c) {
@@ -202,7 +251,7 @@ export function bookingForm(ctx) {
     ].filter(Boolean).join(' · ');
     $('[data-photolabel]').textContent = p.type === 'per_photo' ? 'Edited photos (estimate, final after shoot)' : 'Edited photos';
     const box = $('[data-series]');
-    if (!editing && p.type === 'monthly' && num(p.sessions) > 1) {
+    if (!editing && !st.planId && p.type === 'monthly' && num(p.sessions) > 1) {
       box.innerHTML = `<label class="check"><input type="checkbox" name="series" ${st.series ? 'checked' : ''}> Auto-schedule all ${p.sessions} monthly sessions (same date & time each month)</label>`;
       f.series.onchange = () => { st.series = f.series.checked; renderSummary(); };
     } else box.innerHTML = '';
@@ -251,11 +300,12 @@ export function bookingForm(ctx) {
   // ---------- money ----------
   function draft() {
     const p = pkg();
-    const keepSnapshot = editing && editing.packageId === st.packageId;
+    const plan = st.planId && get('plans', st.planId);
+    const keepSnapshot = editing && editing.packageId === st.packageId && (editing.planId || null) === (st.planId || null);
     const pricing = keepSnapshot ? {
       packageId: editing.packageId, pkgName: editing.pkgName, pkgType: editing.pkgType, basePrice: editing.basePrice,
-      photosIncluded: editing.photosIncluded, extraPhotoPrice: editing.extraPhotoPrice,
-    } : p ? pricingFromPackage(p, { seriesChild: editing && editing.seriesIndex > 1 }) : {};
+      photosIncluded: editing.photosIncluded, extraPhotoPrice: editing.extraPhotoPrice, planId: editing.planId || null,
+    } : plan ? redeemPricing(plan) : p ? { ...pricingFromPackage(p, { seriesChild: editing && editing.seriesIndex > 1 }), planId: null } : {};
     return { ...(editing || {}), ...pricing, photos: num(st.photos), addons: num(st.addons), addonsNote: st.addonsNote, discount: num(st.discount), gstRate: editing?.gstRate ?? num(s.gstRate) };
   }
 
@@ -263,8 +313,9 @@ export function bookingForm(ctx) {
     const d = draft();
     const a = computeAmounts({ ...d, payments: editing?.payments || [] });
     const p = pkg();
-    const seriesN = !editing && p?.type === 'monthly' && st.series ? num(p.sessions) : 0;
+    const seriesN = !editing && !st.planId && p?.type === 'monthly' && st.series ? num(p.sessions) : 0;
     $('[data-summary]').innerHTML = `
+      ${d.planId ? `<span>🎟️ ${esc(d.pkgName)} (prepaid credit)</span><span class="num">${fmtMoney(0)}</span>` : ''}
       ${d.basePrice ? `<span>${esc(d.pkgName)}</span><span class="num">${fmtMoney(d.basePrice)}</span>` : ''}
       ${a.extraPhotos ? `<span>${d.basePrice ? 'Extra photos' : 'Photos'} ${a.extraPhotos} × ${fmtMoney(d.extraPhotoPrice)}</span><span class="num">${fmtMoney(a.extraPhotos * d.extraPhotoPrice)}</span>` : ''}
       ${a.addons ? `<span>Add-ons</span><span class="num">${fmtMoney(a.addons)}</span>` : ''}
@@ -278,6 +329,7 @@ export function bookingForm(ctx) {
 
   // ---------- wiring ----------
   renderCustomer(); renderPackages(); renderSlots(); renderStaff(); renderSummary();
+  if (st.planId && !editing) applyPlan();
 
   f.packageId.onchange = () => {
     st.packageId = f.packageId.value;
@@ -328,13 +380,19 @@ export function bookingForm(ctx) {
       return;
     }
 
-    const seriesN = p.type === 'monthly' && st.series ? Math.max(1, num(p.sessions)) : 1;
+    if (st.planId && (!editing || editing.planId !== st.planId)) {
+      const ps = planState(get('plans', st.planId), st.date);
+      if (ps.status !== 'active') return toast('That prepaid package has no sessions left or has expired', 'err');
+    }
+    const seriesN = !st.planId && p.type === 'monthly' && st.series ? Math.max(1, num(p.sessions)) : 1;
     const seriesId = seriesN > 1 ? uid() : null;
     const created = [];
     const clashes = [];
     for (let i = 0; i < seriesN; i++) {
       const date = addMonths(st.date, i);
-      const pricing = pricingFromPackage(p, { seriesChild: i > 0 });
+      // a redeemed prepaid session keeps the credit pricing (₹0 base), never the package price
+      const plan = st.planId && get('plans', st.planId);
+      const pricing = plan ? redeemPricing(plan) : { ...pricingFromPackage(p, { seriesChild: i > 0 }), planId: null };
       const b = {
         ...base, ...pricing, date,
         addons: i === 0 ? base.addons : 0, discount: i === 0 ? base.discount : 0, addonsNote: i === 0 ? base.addonsNote : '',
@@ -350,6 +408,7 @@ export function bookingForm(ctx) {
     if (adv > 0) addPayment(first, { amount: adv, mode: f.advanceMode.value, note: 'Advance' });
     toast(seriesN > 1 ? `${seriesN} sessions booked 🎉` : 'Booking saved 🎉');
     if (clashes.length) setTimeout(() => toast(`Check clashes on: ${clashes.join(', ')}`, 'err', 6000), 800);
+    if (est) { try { saveDoc({ ...est, status: 'converted', bookingId: first.id }); } catch { /* keep going */ } }
     go(`booking/${first.id}`, { replace: true });
   };
 }

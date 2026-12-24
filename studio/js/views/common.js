@@ -1,6 +1,6 @@
 // Shared view fragments and sheets.
 import { db, upsert, remove } from '../store.js';
-import { esc, fmtTime, fmtMoney, fmtDate, relDay, openSheet, toast, formData, options, todayStr, addDays, num, shareOrDownload, copyText, ageText } from '../util.js';
+import { esc, fmtTime, fmtMoney, fmtDate, relDay, openSheet, toast, formData, options, todayStr, addDays, num, shareOrDownload, copyText } from '../util.js';
 import { STATUS, computeAmounts, payStatus, customerOf, addPayment, logNotification } from '../bookings.js';
 import { TEMPLATE_INFO, messageFor, waLink, smsLink, openLink, gcalLink, icsFor, upiLink, qrSvg } from '../notify.js';
 import { PAY_MODES, GROUPS, postVoucher, modeLedger, L } from '../accounts.js';
@@ -135,40 +135,6 @@ export function paymentSheet(b, onDone) {
       toast(`Payment of ${fmtMoney(d.amount)} saved`);
       onDone && onDone(); // the receipt is sent by the "Payment receipt" automation rule
     } catch (err) { toast(err.message, 'err'); }
-  };
-}
-
-// ---------- invoice ----------
-export function invoiceSheet(b) {
-  const s = db.settings;
-  const c = customerOf(b) || {};
-  const a = computeAmounts(b);
-  const rows = [];
-  if (b.basePrice) rows.push([`${b.pkgName}${b.photosIncluded ? ` (incl. ${b.photosIncluded} photos)` : ''}`, '', fmtMoney(b.basePrice)]);
-  if (a.extraPhotos) rows.push([`${b.basePrice ? 'Extra photos' : 'Edited photos'}`, `${a.extraPhotos} × ${fmtMoney(b.extraPhotoPrice)}`, fmtMoney(a.extraPhotos * b.extraPhotoPrice)]);
-  if (!b.basePrice && !a.extraPhotos) rows.push([b.pkgName + (b.seriesIndex > 1 ? ' (prepaid plan session)' : ''), '', fmtMoney(0)]);
-  if (a.addons) rows.push([b.addonsNote || 'Albums / prints / add-ons', '', fmtMoney(a.addons)]);
-  if (a.discount) rows.push(['Discount', '', '− ' + fmtMoney(a.discount)]);
-  if (a.gst) rows.push([`GST @ ${a.gstRate}%`, '', fmtMoney(a.gst)]);
-  const html = `<div class="doc print-area">
-    <div class="row" style="align-items:flex-start"><div class="spacer"><h2>${esc(s.studioName)}</h2><div class="muted">${esc(s.address)}</div><div class="muted">${esc(s.shopPhone || s.ownerPhone)}${s.gstin ? ` · GSTIN ${esc(s.gstin)}` : ''}</div></div>
-    <div class="r"><b>${a.gst ? 'TAX INVOICE' : 'INVOICE / RECEIPT'}</b><div class="muted">${esc(b.no)}</div><div class="muted">${esc(fmtDate(b.date))}</div></div></div>
-    <hr>
-    <div><b>Bill to:</b> ${esc(c.name || '')} ${c.phone ? '· ' + esc(c.phone) : ''}<br>${c.babyName ? `Baby: ${esc(c.babyName)}${c.babyDob ? ` (${esc(ageText(c.babyDob, b.date))})` : ''}<br>` : ''}Shoot: ${esc(fmtDate(b.date))}, ${esc(fmtTime(b.start))}–${esc(fmtTime(b.end))}</div>
-    <table><thead><tr><th>Description</th><th></th><th class="r">Amount</th></tr></thead><tbody>
-    ${rows.map((r) => `<tr><td>${esc(r[0])}</td><td class="muted">${esc(r[1])}</td><td class="r">${esc(r[2])}</td></tr>`).join('')}
-    <tr class="tot"><td>Total</td><td></td><td class="r">${fmtMoney(a.total)}</td></tr></tbody></table>
-    ${(b.payments || []).length ? `<b>Payments</b><table><tbody>${b.payments.map((p) => `<tr><td>${esc(fmtDate(p.date))}</td><td>${esc(PAY_MODES.find((m) => m[0] === p.mode)?.[1] || p.mode)}${p.ref ? ' · ' + esc(p.ref) : ''}</td><td class="r">${fmtMoney(p.amount)}</td></tr>`).join('')}</tbody></table>` : ''}
-    <div class="row"><div class="spacer"><b>Balance due: ${fmtMoney(Math.max(0, a.balance))}</b></div></div>
-    ${a.balance > 0.5 && s.upiId ? `<div class="row" style="margin-top:10px"><div style="width:120px">${qrSvg(upiLink(a.balance, b.no), 120)}</div><div class="muted">Scan to pay ${fmtMoney(a.balance)}<br>UPI: ${esc(s.upiId)}</div></div>` : ''}
-    <p class="muted" style="margin-top:14px">Thank you for choosing ${esc(s.studioName)}!</p>
-  </div>
-  <div class="btn-row"><button class="btn" data-share>Share on WhatsApp</button><button class="btn btn-primary" data-print>Print / Save PDF</button></div>`;
-  const sh = openSheet({ title: 'Invoice', body: html, wide: true });
-  sh.el.querySelector('[data-print]').onclick = () => window.print();
-  sh.el.querySelector('[data-share]').onclick = () => {
-    const txt = `*${s.studioName}* – Invoice ${b.no}\n${rows.map((r) => `${r[0]}${r[1] ? ' (' + r[1] + ')' : ''}: ${r[2]}`).join('\n')}\n*Total: ${fmtMoney(a.total)}*\nPaid: ${fmtMoney(a.paid)}\n*Balance: ${fmtMoney(Math.max(0, a.balance))}*${s.upiId ? `\nUPI: ${s.upiId}` : ''}`;
-    openLink(waLink(c.phone, txt));
   };
 }
 

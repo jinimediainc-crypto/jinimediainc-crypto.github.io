@@ -57,6 +57,8 @@ export function render({ keepScroll = false } = {}) {
     const n = a.dataset.nav;
     a.classList.toggle('active', path === n || path.startsWith(n + '/') || (match.meta.tab && match.meta.tab === n));
   });
+  const tabbar = document.querySelector('.tabbar');
+  if (tabbar && !tabbar.querySelector('a.active')) tabbar.querySelector('[data-nav=more]')?.classList.add('active');
   const ctx = {
     el, params, query, path,
     title(t, { back: showBack = !!match.meta.back, actions = '' } = {}) {

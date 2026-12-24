@@ -13,6 +13,16 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Studio Desk">
+  <script>
+    // Apply the saved theme before first paint (see js/theme.js).
+    (function () { try {
+      var p = JSON.parse(localStorage.getItem('sd-theme') || '{}'), r = document.documentElement, m = p.mode || 'system';
+      var d = m === 'dark' || (m === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+      var h = p.contrast === 'more' || (p.contrast !== 'normal' && matchMedia('(prefers-contrast: more)').matches);
+      r.dataset.theme = d ? 'dark' : 'light'; r.dataset.contrast = h ? 'more' : 'normal';
+      if (p.vars && p.vk === (d ? 'd' : 'l') + (h ? 'h' : 'n')) for (var k in p.vars) r.style.setProperty(k, p.vars[k]);
+    } catch (e) {} })();
+  </script>
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -25,6 +35,7 @@
         <a href="#/bookings" data-nav="bookings"><span>📸</span>Bookings</a>
         <a href="#/customers" data-nav="customers" data-perm="customers.contact customers.edit"><span>👶</span>Customers</a>
         <a href="#/packages" data-nav="packages"><span>🎁</span>Packages</a>
+        <a href="#/docs" data-nav="docs" data-perm="amounts.view"><span>🧾</span>Documents</a>
         <a href="#/accounts" data-nav="accounts" data-perm="accounts.view"><span>📒</span>Accounts</a>
         <a href="#/hr" data-nav="hr"><span>👥</span>HR &amp; Payroll</a>
         <a href="#/messages" data-nav="messages" data-perm="customers.contact"><span>💬</span>Messages <i class="nav-badge" data-msgcount hidden></i></a>

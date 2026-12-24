@@ -11,15 +11,20 @@ A local-first Progressive Web App that runs a photo studio from one screen. It i
 |---|---|
 | **Bookings & time blocking** | Working hours per weekday, weekly off, slot interval, buffer between shoots, daily lunch block, **evening editing block** (never bookable). Manual blocks (holiday / outdoor / personal), optionally repeating. Free-slot picker, conflict warnings, double-booking override, reschedule, cancel, no-show |
 | **Workflow** | Tentative → Confirmed → Shoot done → Editing → Delivered. Editing queue with delivery due dates on Home |
-| **Notifications** | One-tap WhatsApp to **customer**, **owner** and **shop**: confirmation, payment request, receipt, reminder, photos ready, thank-you + review, cancellation, milestone offer. SMS fallback. Editable templates with `{placeholders}` |
+| **WhatsApp & automation** | Messages to **customer**, **owner** and **shop**: confirmation, payment request, receipt, reminder, photos ready, thank-you + review, cancellation, milestone offer. Editable templates with `{placeholders}`. **Provider switch in Settings:** *WhatsApp link* (free, one tap on Send), *WhatsApp Business Cloud API* (fully automatic, approved templates) or *custom webhook / any API* (Interakt, AiSensy, Gupshup, Twilio, Zapier/Make, own server). **Automation rules** per event (booking confirmed, payment received, status change, cancellation, day-before reminder, milestone) with an outbox: queued, sent, failed, retry. A Supabase Edge Function relay keeps API keys off the phone |
 | **Calendar sync** | `.ics` invite shared to the customer (blocks the time in their phone calendar), "Add to Google Calendar" for the owner, and bulk export of all upcoming bookings to the phone calendar |
 | **Pricing & packages** | ₹800/photo base rate (configurable). Package types: *Per photo*, *Single session* (N photos included + extra photo price), *Monthly plan* (auto-schedules N monthly sessions), *Festival special* (valid-from/till dates, shown as a live offer). Create, edit, copy, hide or delete. Old bookings keep the price they were booked at |
-| **Payments** | Advance % or fixed amount, payments in Cash / UPI / Bank, **UPI QR for the exact amount**, invoice/receipt (print or PDF, share on WhatsApp), add-ons, discount, optional GST |
+| **Payments** | Advance % or fixed amount, payments in Cash / UPI / Bank, **UPI QR for the exact amount**, add-ons, discount, optional GST. Every payment gets a **numbered receipt** |
+| **Documents (Tally-style)** | **Estimate / quotation** (no accounting entry; Sent → Accepted → *Book it* or *Make invoice*), **booking invoice**, **invoice** (Sales: Dr customer), **cash memo** for counter sales (Sales: Dr Cash/UPI/Bank), **receipt** (Receipt voucher). Numbering `INV/26-27/0001` per type and Indian financial year, never reused; amount in words (Lakh/Crore); Tax Invoice with CGST/SGST when a GSTIN is set; UPI QR for the balance; print/PDF/WhatsApp. Invoices and cash memos are cancelled, never deleted |
+| **Prepaid packages** | Sell a monthly/festival plan to a customer → package invoice (Cr *Prepaid Package Sales*) + receipt. Redeem a session from any booking (₹0, only extras billed). Credits left, validity, extend, cancel; cancelled shoots return the credit; no-show rule configurable. *Packages → Sold* shows sessions owed and plans expiring |
 | **Accounts (Tally-style)** | Double-entry ledgers and groups. Vouchers: Receipt (F6), Payment (F5), Sales (F8), Contra (F4), Journal (F7). **Auto-posting** from bookings, payments and payroll. Day Book (CSV export), Ledger statement, Trial Balance, Profit & Loss, Balance Sheet, Outstanding (to collect / advances held) |
 | **HR & payroll** | Staff, roles, salary, paid-leave allowance, leave requests (paid / sick / unpaid, approve or reject + WhatsApp the staff member), staff-on-leave warnings when assigning shoots, payroll with LOP, bonus and advance recovery, payslips, salary advances |
-| **Customers** | Parent + baby name + date of birth, baby's age on the shoot day, booking history, ledger balance, **milestone reminders** (babies turning N months this week) |
+| **Customer 360°** | Hero card, 8 quick actions (Book, WhatsApp, Call, Estimate, Sell package, Cash memo, Invoice, Ledger), lifetime value, account balance from the books, next shoot, prepaid credit, baby's next milestone, and a timeline of every shoot, payment, receipt, document, package and message, each linked to its record. Segments: dues, prepaid credit, milestone in 30 days, open estimate, inactive. Source (Instagram, referral…) and tags |
+| **Staff roles & permissions (RBAC)** | Per-person PIN login, roles Owner / Manager / Reception / Photographer / Editor / Accountant + custom roles built from 30+ permission keys. Row rules: photographers see only their shoots, no prices; phone numbers masked without permission; salaries private. Activity log. Matching **Postgres Row-Level Security** in `supabase/` for the cloud phase |
+| **Data health (all records linked)** | Every booking, payment, document, package, voucher, leave and payslip is checked against the records it points at, and every amount against its accounting entry. One tap fixes the safe problems. Customers, packages and staff with history cannot be deleted |
+| **Look & feel** | Mobile-first layout, studio accent colour (auto-adjusted to WCAG contrast), Auto/Light/Dark and **high contrast** per device, clear type hierarchy |
 | **Online booking** | Public `book.html`: customers pick package, date and time and send a request on WhatsApp. The message contains a one-tap import link back into the app |
-| **Settings & guide** | First-run setup wizard, getting-started checklist, in-app guide, PIN lock (auto-locks after 5 min in background), backup/restore (JSON), CSV exports, sample data, install instructions |
+| **Settings & guide** | First-run setup wizard, getting-started checklist, in-app guide (incl. *create, sell & redeem a prepaid package*), PIN lock (auto-locks after 5 min in background), backup/restore (JSON), CSV exports, sample data, install instructions |
 
 ## Run it locally on Windows (keeps C: free)
 
@@ -57,12 +62,20 @@ studio/
   css/app.css           design system (light/dark, mobile-first)
   icons/                app icons (192, 512, maskable, apple-touch)
   js/
-    app.js              boot, routes
+    app.js              boot, routes (with permission per route)
     store.js            IndexedDB persistence, defaults, message templates, backup
     util.js             dates, money, sheets/toasts, encoding helpers
     nav.js              hash router
     schedule.js         availability, slots, conflicts, time blocks
     bookings.js         pricing snapshot, payments, status flow, auto Sales/Receipt vouchers
+    documents.js        estimates, invoices, cash memos, receipts → vouchers; printable paper model
+    docnum.js           PREFIX/FY/0001 numbering per financial year
+    plans.js            prepaid packages: sell, credits left, redeem pricing, extend, cancel
+    integrity.js        data health check + auto-fix (links, voucher amounts, balances)
+    auth.js             staff logins, roles, permission keys, can()/need(), masking, activity log
+    messaging.js        providers (link / Cloud API / webhook), outbox, automation rules
+    events.js           app event bus that drives the automation rules
+    theme.js            accent palette with contrast fitting, dark & high-contrast modes
     accounts.js         ledgers, groups, vouchers, Trial Balance / P&L / Balance Sheet
     hr.js               leave summary, payroll calculation, salary vouchers
     notify.js           WhatsApp / SMS links, .ics, Google Calendar, UPI links, QR
@@ -75,18 +88,25 @@ studio/
 
 ## Data model (all stored on the device in IndexedDB)
 
-`settings`, `customers`, `packages`, `bookings` (with pricing snapshot, `payments[]`, `notifications[]`, `statusLog[]`, `seriesId` for monthly plans), `blocks`, `ledgers`, `vouchers` (`lines: [{ledgerId, dr, cr}]`, `ref` → booking/payment/payroll, `auto` flag), `staff`, `leaves`, `payroll`.
+`settings`, `customers`, `packages`, `bookings` (with pricing snapshot, `payments[]` with `receiptNo`, `notifications[]`, `statusLog[]`, `seriesId` for monthly plans, `planId` when redeemed from a prepaid package, `invoiceNo`), `docs` (estimate / invoice / cash memo: `items[]`, `payments[]`, `voucherId`, links `bookingId`, `fromDocId`, `planId`), `plans` (prepaid packages sold: customer, sessions, validity, invoice), `blocks`, `ledgers`, `vouchers` (`lines: [{ledgerId, dr, cr}]`, `ref` → booking/payment/doc/payroll, `auto` flag), `staff`, `roles`, `leaves`, `payroll`, `outbox`, `audit`.
 
 Accounting rules:
 - Booking → **Sales** on the shoot date: Customer Dr / Photography Sales Cr (+ Add-ons Sales, Discount Allowed Dr, Output GST Cr).
 - Payment → **Receipt**: Cash/UPI/Bank Dr / Customer Cr.
 - Salary → **Payment**: Salaries & Wages Dr / Cash or Bank Cr (+ Staff Advance Cr when an advance is recovered).
 - A monthly plan's full price sits on its first live session. If that session is cancelled, the price moves to the next one.
+- Invoice → **Sales**: Customer Dr / Sales by item kind Cr (photos → Photography Sales, products → Albums/Frames/Prints, package → Prepaid Package Sales). Cash memo → **Sales** with Cash/UPI/Bank Dr. Estimate → nothing.
+- Prepaid package: invoiced once at sale; redeemed sessions are ₹0 bookings with no second Sales entry.
+
+## Cloud schema (Supabase, Phase 2)
+
+`supabase/migrations/` holds the multi-tenant Postgres schema with Row-Level Security that mirrors the app's permission keys, plus triggers that keep the books right on the server (auto Receipt and Sales vouchers, receipt and document numbering per financial year, prepaid-credit limits, same-studio links, invoices cancelled not deleted). `supabase/tests/run.sh` runs 113 SQL checks on a throw-away database. `supabase/functions/send-whatsapp` is the WhatsApp relay (13 tests: `node --experimental-strip-types supabase/functions/send-whatsapp/index.test.ts`).
 
 ## Known limits of the MVP (by design, see the roadmap)
 
 - Data lives on one device. Use one main device (e.g. the shop tablet or phone) and take a weekly backup. Multi-device cloud sync is Phase 2.
-- WhatsApp messages open pre-filled and need one tap on **Send**. Fully automatic messages need the WhatsApp Business API (Phase 2).
+- In *WhatsApp link* mode messages open pre-filled and need one tap on **Send**. Business API/webhook modes send automatically, but only while the app is open until the cloud scheduler (Phase 2) runs them server-side. Browsers block direct calls to most APIs (CORS), so use the included relay.
+- Staff logins and permissions on one device are a convenience lock (4-digit PIN), not a security boundary. Real enforcement is the Postgres RLS in `supabase/` once data is in the cloud.
 - The customer booking page can't see live availability. The studio confirms each request on WhatsApp.
 
 See [`docs/studio-desk-roadmap.md`](../docs/studio-desk-roadmap.md) for the full plan to Android, iOS and cloud.

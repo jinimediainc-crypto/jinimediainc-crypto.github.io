@@ -4,6 +4,7 @@ import { round2, todayStr, addDays, num } from './util.js';
 import { L, customerLedger, modeLedger, postVoucher, removeVoucher } from './accounts.js';
 import { need, audit } from './auth.js';
 import { emit } from './events.js';
+import { nextDocNo } from './docnum.js';
 
 export const STATUS = {
   tentative: { label: 'Tentative', cls: 'st-tentative' },
@@ -127,11 +128,11 @@ export function addPayment(b, { amount, mode = 'cash', date = todayStr(), ref = 
   need('payments.receive');
   amount = round2(num(amount));
   if (amount <= 0) throw new Error('Enter an amount');
-  const p = { id: uid(), amount, mode, date, ref, note };
+  const p = { id: uid(), amount, mode, date, ref, note, receiptNo: nextDocNo('receipt', date) };
   const v = postVoucher({
     type: 'Receipt',
     date,
-    narration: `${b.no} payment${ref ? ` · Ref ${ref}` : ''}${note ? ` · ${note}` : ''}`,
+    narration: `${p.receiptNo} · ${b.no} payment${ref ? ` · Ref ${ref}` : ''}${note ? ` · ${note}` : ''}`,
     lines: [{ ledgerId: modeLedger(mode), dr: amount }, { ledgerId: customerLedger(b.customerId), cr: amount }],
     ref: { bookingId: b.id, paymentId: p.id },
     auto: true,
@@ -180,6 +181,8 @@ export function deleteBooking(b) {
   audit('booking.delete', `${b.no} · ${b.pkgName} · ${b.date}`, b.id);
   removeVoucher(b.salesVoucherId);
   (b.payments || []).forEach((p) => removeVoucher(p.voucherId));
+  // keep links consistent: an estimate converted into this booking goes back to "accepted"
+  db.docs.filter((d) => d.bookingId === b.id).forEach((d) => upsert('docs', { ...d, bookingId: null, status: d.type === 'estimate' ? 'accepted' : d.status }));
   remove('bookings', b.id);
 }
 
@@ -192,7 +195,7 @@ export function findOrCreateCustomer({ id, name, phone, email, babyName, babyDob
   let c = id ? get('customers', id) : null;
   const digits = String(phone || '').replace(/\D/g, '');
   if (!c && digits) c = db.customers.find((x) => String(x.phone || '').replace(/\D/g, '').slice(-10) === digits.slice(-10));
-  if (!c) c = { name, phone, email: email || '', babyName: babyName || '', babyDob: babyDob || '', notes: notes || '' };
+  if (!c) c = { name, phone, email: email || '', babyName: babyName || '', babyDob: babyDob || '', notes: notes || '', createdAt: new Date().toISOString() };
   else {
     c = { ...c };
     if (name) c.name = name;

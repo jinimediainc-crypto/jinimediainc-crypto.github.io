@@ -37,6 +37,7 @@ const DEFAULT_LEDGERS = [
   { key: 'bank', name: 'Bank Account', group: 'Bank Accounts' },
   { key: 'sales', name: 'Photography Sales', group: 'Sales Accounts' },
   { key: 'addons', name: 'Albums, Frames & Prints Sales', group: 'Sales Accounts' },
+  { key: 'pkgsales', name: 'Prepaid Package Sales', group: 'Sales Accounts' },
   { key: 'gst', name: 'Output GST', group: 'Duties & Taxes' },
   { key: 'discount', name: 'Discount Allowed', group: 'Indirect Expenses' },
   { key: 'salary', name: 'Salaries & Wages', group: 'Indirect Expenses' },

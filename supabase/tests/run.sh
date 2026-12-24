@@ -9,3 +9,4 @@ trap 'dropdb --if-exists "$DB"' EXIT
 psql -X -q -v ON_ERROR_STOP=1 -d "$DB" -f tests/00_local_supabase_shim.sql
 for f in migrations/*.sql; do psql -X -q -v ON_ERROR_STOP=1 -d "$DB" -f "$f"; done
 psql -X -q -v ON_ERROR_STOP=1 -d "$DB" -f tests/rls_test.sql
+psql -X -q -v ON_ERROR_STOP=1 -d "$DB" -f tests/docs_test.sql

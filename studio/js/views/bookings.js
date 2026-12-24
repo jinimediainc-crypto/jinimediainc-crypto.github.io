@@ -5,9 +5,10 @@ import { modeLabel } from '../accounts.js';
 import { staffOnLeave } from '../schedule.js';
 import { queueNow } from '../messaging.js';
 import { sendNowSheet } from './messages.js';
-import { bookingRow, statusBadge, payBadge, notifySheet, paymentSheet, invoiceSheet } from './common.js';
+import { bookingRow, statusBadge, payBadge, notifySheet, paymentSheet } from './common.js';
 import { go, refresh, back } from '../nav.js';
 import { can, canSeeBooking, visibleBookings, maskPhone } from '../auth.js';
+import { sessionIndex } from '../plans.js';
 
 const FILTERS = [
   ['upcoming', 'Upcoming'], ['today', 'Today'], ['editing', 'Editing'], ['unpaid', 'Unpaid'],
@@ -76,7 +77,7 @@ export function bookingDetail(ctx) {
           <div class="avatar">👶</div>
           <div class="item-main"><h2 style="font-size:19px">${esc(c.name || 'Customer')}</h2>
             <div class="muted">${c.babyName ? `Baby ${esc(c.babyName)}${c.babyDob ? ` · ${esc(ageText(c.babyDob, b.date))} on shoot day` : ''}` : ''}</div>
-            <div class="row-wrap" style="margin-top:6px">${statusBadge(b.status)} ${P.money ? payBadge(b) : ''} ${b.seriesTotal > 1 ? `<span class="badge badge-primary">Session ${b.seriesIndex}/${b.seriesTotal}</span>` : ''}</div>
+            <div class="row-wrap" style="margin-top:6px">${statusBadge(b.status)} ${P.money ? payBadge(b) : ''} ${b.seriesTotal > 1 ? `<span class="badge badge-primary">Session ${b.seriesIndex}/${b.seriesTotal}</span>` : ''}${b.planId && get('plans', b.planId) ? `<a class="badge badge-primary" href="#/customer/${b.customerId}?tab=packages">🎟️ Prepaid ${sessionIndex(b) || '–'}/${get('plans', b.planId).sessions}</a>` : ''}</div>
           </div>
         </div>
         ${pipeIdx >= 0 ? `<div class="stepper" style="margin-top:14px">${PIPELINE.map((st, i) => `<div class="${i <= pipeIdx ? 'done' : ''}">${STATUS[st].label}</div>`).join('')}</div>` : ''}
@@ -115,7 +116,7 @@ export function bookingDetail(ctx) {
           <span class="strong">Balance</span><span class="num strong ${a.balance > 0.5 ? 'danger-t' : ''}">${fmtMoney(a.balance)}</span>
         </div>
         ${a.advanceDue > 0 && b.status !== 'cancelled' ? `<div class="alert" style="margin-top:10px">Advance pending: <b>${fmtMoney(a.advanceDue)}</b> (${db.settings.advanceType === 'fixed' ? 'fixed' : db.settings.advanceValue + '%'})</div>` : ''}
-        <div class="list" style="margin:10px -16px 0">${(b.payments || []).map((p) => `<div class="item"><div class="item-main"><b>${fmtMoney(p.amount)}</b><div class="item-sub">${esc(fmtDate(p.date))} · ${esc(modeLabel(p.mode))}${p.ref ? ' · ' + esc(p.ref) : ''}${p.note ? ' · ' + esc(p.note) : ''}</div></div>${P.delpay ? `<button class="icon-btn" data-delpay="${p.id}" aria-label="Delete payment">🗑️</button>` : ''}</div>`).join('')}</div>
+        <div class="list" style="margin:10px -16px 0">${(b.payments || []).map((p) => `<div class="item"><div class="item-main"><b>${fmtMoney(p.amount)}</b> <a class="muted" href="#/receipt/${b.id}/${p.id}">${esc(p.receiptNo || 'Receipt')} ›</a><div class="item-sub">${esc(fmtDate(p.date))} · ${esc(modeLabel(p.mode))}${p.ref ? ' · ' + esc(p.ref) : ''}${p.note ? ' · ' + esc(p.note) : ''}</div></div>${P.delpay ? `<button class="icon-btn" data-delpay="${p.id}" aria-label="Delete payment">🗑️</button>` : ''}</div>`).join('')}</div>
         <div class="btn-row start">
           ${b.status !== 'cancelled' && P.pay ? `<button class="btn btn-primary" data-pay>💰 Receive payment</button>` : ''}
           ${a.balance > 0.5 && c.phone && P.contact ? `<button class="btn" data-payreq>Request on WhatsApp</button>` : ''}
@@ -137,7 +138,7 @@ export function bookingDetail(ctx) {
 
   const $ = (s) => ctx.el.querySelector(s);
   $('[data-notify]') && ($('[data-notify]').onclick = () => notifySheet(b, { kind: b.status === 'delivered' ? 'delivered' : b.status === 'cancelled' ? 'cancel' : 'confirm' }));
-  $('[data-invoice]') && ($('[data-invoice]').onclick = () => invoiceSheet(b));
+  $('[data-invoice]') && ($('[data-invoice]').onclick = () => go(`invoice/${b.id}`));
   $('[data-pay]') && ($('[data-pay]').onclick = () => paymentSheet(b, refresh));
   $('[data-payreq]') && ($('[data-payreq]').onclick = () => sendNowSheet(queueNow('payment_due', [b]), { bookingId: b.id, title: 'Request payment' }));
   $('[data-photos]') && ($('[data-photos]').onclick = () => photosSheet(b));

@@ -50,6 +50,28 @@ export function helpView(ctx) {
       <li>Use <b>Hide</b> instead of delete for old packages – old bookings always keep the price they were booked at.</li>
     </ul>`)}
 
+    ${g('prepaid', '🎟️', 'Create, sell & redeem a prepaid package', `<p><b>1 · Create the package</b> (owner/manager): <a href="#/packages">Packages</a> → ＋ Add → name, type <i>Monthly plan</i> (or Single session), price, edited photos per session, number of sessions and <i>Prepaid validity (days)</i> → Save.</p>
+      <p><b>2 · Sell it</b>: on the package card tap <b>🎟️ Sell prepaid</b> (or Customer → 🎟️ Sell package) → pick the customer → start date, price, amount received now → <i>Sell & create invoice</i>. This creates the invoice (Sales → “Prepaid Package Sales”) and a numbered receipt for the money received; the balance shows as due on the invoice and in the customer’s account.</p>
+      <p><b>3 · Redeem a session</b>: on the customer’s <i>Packages</i> tab tap <b>📅 Book next session</b> – or just start a normal booking: as soon as you pick that customer, the credit is offered (“12 of 12 left”). The session is ₹0; only extra photos and add-ons are billed.</p>
+      <p><b>4 · Track</b>: the card shows sessions left, validity and every session used. Cancelling a booking gives the credit back; a no-show uses it (change in Settings → Invoices). <i>Extend</i> moves the validity date; <i>Packages → 🎟️ Sold</i> lists every package with sessions owed and ones expiring soon.</p>`)}
+
+    ${g('docs', '🧾', 'Estimates, invoices, cash memos & receipts', `<ul>
+      <li><b>Estimate / quotation</b> – for enquiries. No accounting entry. Share on WhatsApp (marked “Sent”), then <i>📅 Book it</i> (fills the booking) or <i>🧾 Make invoice</i>.</li>
+      <li><b>Booking invoice</b> – every booking has one: Booking → 🧾 Invoice. It is generated from the booking and its Sales entry, so it always matches.</li>
+      <li><b>Invoice</b> – bill something that is collected later (album order, package). Posts Sales: Dr customer, Cr sales.</li>
+      <li><b>Cash memo</b> – counter sale paid on the spot (prints, frames, extra photos). Posts Sales: Dr Cash/UPI/Bank, Cr sales.</li>
+      <li><b>Receipt</b> – every payment gets a numbered receipt automatically (RCT/26-27/0001) linked to its Receipt voucher.</li>
+      <li>Numbers run per financial year (April–March) and are never reused. Invoices and cash memos are <i>cancelled</i>, not deleted, so the series stays complete. With a GSTIN + GST rate the invoice becomes a <i>Tax Invoice</i> with CGST/SGST.</li>
+      <li>Print / Save as PDF from any document; the UPI QR for the amount due is printed automatically.</li>
+    </ul>`)}
+
+    ${g('crm', '👶', 'Customer 360°', `<p>Open any customer to see everything about the family in one place: lifetime value, amount due or advance held (from the books), next shoot, prepaid credit, baby’s next milestone, and a timeline of every shoot, payment, receipt, invoice, cash memo, package and WhatsApp message – each linked to the real record.</p>
+      <p>Quick actions: Book · WhatsApp · Call · Estimate · Sell package · Cash memo · Invoice · Ledger. In the list, use the segments (Dues, Prepaid credit, Milestone in 30 days, Open estimate, No visit 6 months) to decide whom to message today. Record where each customer came from (Instagram, referral…) and add tags.</p>`)}
+
+    ${g('health', '🩺', 'Data health check (are all records linked?)', `<p>Settings → <b>Data health check</b> verifies that every booking, payment, document and prepaid package points at records that exist, and that every amount matches its accounting entry (Sales, Receipt). It also checks that every voucher balances. Safe problems (missing or mismatched voucher, missing receipt number, removed staff on a booking, leftover entries) are fixed with one tap; the rest link to the record to fix by hand. Customers, packages and staff that have history cannot be deleted – hide them instead.</p>`)}
+
+    ${g('look', '🎨', 'Colours, dark mode & high contrast', `<p>Settings → <b>Appearance</b>: choose the studio’s accent colour (it is adjusted automatically to keep text readable), and per device: Auto/Light/Dark theme and <b>High contrast</b> (darker text, thicker borders, stronger focus) – useful in bright light or for older eyes.</p>`)}
+
     ${g('notify', '💬', 'WhatsApp messages, automation, calendar & sync', `<ul>
       <li><b>WhatsApp link mode (default, free)</b>: every message opens WhatsApp with the text ready – you just tap <b>Send</b>.</li>
       <li><b>Automation rules</b> (<a href="#/settings?open=messaging">Settings → Messaging</a>): booking confirmation, owner/shop alert, payment receipt, “photos ready”, cancellation, day-before reminder (at a time you choose), balance reminder, thank-you + review and baby-milestone offers. In link mode they pop up right after you save, and scheduled ones collect in <a href="#/messages">Messages → To send</a> – tap <b>Send next</b> to go through them.</li>
@@ -105,7 +127,8 @@ export function moreView(ctx) {
   ctx.title('More');
   const items = [
     ['customers', '👶', 'Customers', 'Parents, babies & history', 'customers.contact customers.edit'],
-    ['packages', '🎁', 'Packages & pricing', 'Per photo, monthly, festival'],
+    ['packages', '🎁', 'Packages & pricing', 'Per photo, monthly, festival, prepaid'],
+    ['docs', '🧾', 'Documents', 'Estimates, invoices, cash memos, receipts', 'amounts.view'],
     ['accounts', '📒', 'Accounts', 'Tally-style books & reports', 'accounts.view'],
     ['hr', '👥', 'HR & Payroll', 'Staff, leave, salary'],
     ['settings', '⚙️', 'Settings', 'Studio, hours, messages, backup'],

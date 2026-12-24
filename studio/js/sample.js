@@ -5,6 +5,8 @@ import { pricingFromPackage, saveBooking, addPayment, setStatus, findOrCreateCus
 import { ensureLedgers, postVoucher, L } from './accounts.js';
 import { dayHours } from './schedule.js';
 import { silently } from './events.js';
+import { sellPlan, redeemPricing } from './plans.js';
+import { newDoc, saveDoc } from './documents.js';
 
 export function seedPackages() {
   if (db.packages.length) return;
@@ -86,6 +88,28 @@ function loadSample() {
   const d = book(5, 'Baby Milestone Session', p3, '11:30', { status: 'delivered', photos: 8, adv: 1000 });
   addPayment(d, { amount: 3499 + 2 * 800 - 1000, mode: 'upi', date: today, note: 'Final payment' });
   book(0, 'Newborn Session', p8, '10:00', { status: 'delivered', photos: 8, adv: 4999 });
+
+  // CRM: where each customer came from
+  ['Instagram', 'Referral', 'Google / Maps', 'Instagram', 'Walk-in', 'Hospital / doctor'].forEach((source, i) => upsert('customers', Object.assign(people[i], { source, tags: i === 0 ? ['Repeat', 'VIP'] : [] })));
+
+  // Prepaid package sold to Anjali: one session used, one booked, one left
+  const mini = pk('3-Month Mini Plan');
+  const { plan } = sellPlan({ customerId: people[3].id, packageId: mini.id, start: addDays(today, -20), price: mini.price, paidNow: 5000, mode: 'upi' });
+  const redeem = (date, start, done) => {
+    const b = { customerId: people[3].id, ...redeemPricing(plan), date, start, end: fromMin(toMin(start) + (mini.durationMin || 45)), photos: 6, addons: 0, discount: 0, status: 'confirmed', notes: '', staffIds: [staff[3].id], payments: [], notifications: [], gstRate: 0 };
+    saveBooking(b);
+    if (done) { setStatus(b, 'shot'); setStatus(b, 'editing'); setStatus(b, 'delivered'); }
+    return b;
+  };
+  redeem(nextOpenDay(addDays(today, -15), -1), '12:30', true);
+  redeem(nextOpenDay(addDays(today, 12)), '11:00', false);
+
+  // An estimate waiting for a reply, and a counter sale
+  const cake = pk('Cake Smash (1st Birthday)');
+  saveDoc(newDoc('estimate', { customerId: people[1].id, status: 'sent', discount: 500, notes: '1st birthday – jungle theme',
+    items: [{ id: 'a', desc: cake.name, qty: 1, rate: cake.price, kind: 'photo', packageId: cake.id }, { id: 'b', desc: 'Photo album 12x18 (20 pages)', qty: 1, rate: 3500, kind: 'product' }] }));
+  saveDoc(newDoc('cashmemo', { customerId: people[0].id, mode: 'cash',
+    items: [{ id: 'a', desc: 'Prints 6x8', qty: 6, rate: 60, kind: 'product' }, { id: 'b', desc: 'Photo frame 8x10', qty: 1, rate: 650, kind: 'product' }] }));
 
   upsert('leaves', { staffId: staff[1].id, from: addDays(today, 2), to: addDays(today, 3), type: 'paid', halfDay: false, reason: 'Family function', status: 'pending' });
   upsert('leaves', { staffId: staff[2].id, from: addDays(today, -6), to: addDays(today, -6), type: 'sick', halfDay: false, reason: 'Fever', status: 'approved' });

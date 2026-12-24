@@ -269,13 +269,16 @@ function journalSheet(v = null) {
 export function voucherView(v) {
   if (!v) return;
   const booking = v.ref?.bookingId && get('bookings', v.ref.bookingId);
+  const doc = v.ref?.docId && get('docs', v.ref.docId);
+  const src = booking || doc;
+  const pay = v.ref?.paymentId && src && (src.payments || []).find((p) => p.id === v.ref.paymentId);
   const sh = openSheet({ title: `${v.type} voucher #${v.no}`, body: `
     <dl class="kv"><dt>Date</dt><dd>${esc(fmtDate(v.date))}</dd>${v.narration ? `<dt>Narration</dt><dd>${esc(v.narration)}</dd>` : ''}</dl>
     <div class="table-wrap" style="margin-top:12px"><table class="table"><thead><tr><th>Ledger</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
     ${v.lines.map((l) => `<tr><td>${esc(ledgerName(l.ledgerId))}</td><td class="num">${l.dr ? fmtMoney(l.dr) : ''}</td><td class="num">${l.cr ? fmtMoney(l.cr) : ''}</td></tr>`).join('')}
     </tbody><tfoot><tr><td>Total</td><td class="num">${fmtMoney(voucherTotal(v))}</td><td class="num">${fmtMoney(voucherTotal(v))}</td></tr></tfoot></table></div>
-    ${v.auto ? `<div class="alert alert-info" style="margin-top:12px">Created automatically${booking ? ` from booking <a href="#/booking/${booking.id}">${esc(booking.no)}</a>` : v.ref?.payrollId ? ' from payroll' : ''}. Change it there to keep everything in sync.</div>` : ''}
-    <div class="btn-row">${v.auto ? (booking ? `<a class="btn btn-primary" href="#/booking/${booking.id}">Open booking</a>` : '') : can('accounts.edit') ? `<button class="btn btn-danger-ghost" data-del>Delete</button><span class="spacer"></span><button class="btn btn-primary" data-edit>Edit</button>` : ''}</div>` });
+    ${v.auto ? `<div class="alert alert-info" style="margin-top:12px">Created automatically${booking ? ` from booking <a href="#/booking/${booking.id}">${esc(booking.no)}</a>` : doc ? ` from <a href="#/doc/${doc.id}">${esc(doc.no)}</a>` : v.ref?.payrollId ? ' from payroll' : ''}${pay?.receiptNo ? ` · receipt <a href="#/receipt/${src.id}/${pay.id}">${esc(pay.receiptNo)}</a>` : ''}. Change it there to keep everything in sync.</div>` : ''}
+    <div class="btn-row">${v.auto ? `${pay ? `<a class="btn" href="#/receipt/${src.id}/${pay.id}">Receipt</a>` : ''}${booking ? `<a class="btn btn-primary" href="#/booking/${booking.id}">Open booking</a>` : doc ? `<a class="btn btn-primary" href="#/doc/${doc.id}">Open ${esc(doc.no)}</a>` : ''}` : can('accounts.edit') ? `<button class="btn btn-danger-ghost" data-del>Delete</button><span class="spacer"></span><button class="btn btn-primary" data-edit>Edit</button>` : ''}</div>` });
   sh.el.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => sh.close()));
   const ed = sh.el.querySelector('[data-edit]');
   if (ed) ed.onclick = () => { sh.close(); voucherSheet(v.type, v); };

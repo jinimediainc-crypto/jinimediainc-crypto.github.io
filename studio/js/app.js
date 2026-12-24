@@ -22,6 +22,9 @@ import { auditView } from './views/team.js';
 import { startAutomation, onOutbox, isAuto } from './messaging.js';
 import { afterNextRender, applyAccess } from './nav.js';
 import { can } from './auth.js';
+import { docsView, docEditor, docView, bookingInvoiceView, receiptView } from './views/documents.js';
+import { applyTheme, watchSystemTheme } from './theme.js';
+import { assignMissingReceiptNos } from './integrity.js';
 
 route('home', homeView, { tab: 'home' });
 route('calendar', calendarView, { tab: 'calendar' });
@@ -46,6 +49,12 @@ route('help', helpView, { tab: 'help' });
 route('more', moreView, { tab: 'more' });
 route('messages', messagesView, { tab: 'more', back: true, perm: 'customers.contact' });
 route('activity', auditView, { tab: 'more', back: true, perm: 'audit.view' });
+route('docs', docsView, { tab: 'docs', perm: 'amounts.view' });
+route('doc/new', docEditor, { tab: 'docs', back: true, perm: ['bookings.create', 'payments.receive'] });
+route('doc/:id', docView, { tab: 'docs', back: true, perm: 'amounts.view' });
+route('doc/:id/edit', docEditor, { tab: 'docs', back: true, perm: ['bookings.create', 'payments.receive'] });
+route('invoice/:id', bookingInvoiceView, { tab: 'bookings', back: true, perm: 'amounts.view' });
+route('receipt/:src/:pid', receiptView, { tab: 'docs', back: true, perm: 'amounts.view' });
 
 window.addEventListener('error', (e) => { console.error(e.error || e.message); toast('Something went wrong – please try again', 'err'); });
 window.addEventListener('unhandledrejection', (e) => { console.error(e.reason); });
@@ -53,7 +62,10 @@ window.addEventListener('store-error', () => toast('Could not save – storage m
 
 async function boot() {
   await load();
+  applyTheme();
+  watchSystemTheme();
   ensureLedgers();
+  assignMissingReceiptNos(); // payments made before numbered receipts existed
   registerSW((apply) => {
     const el = document.createElement('div');
     el.className = 'toast show';

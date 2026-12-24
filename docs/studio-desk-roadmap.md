@@ -34,12 +34,17 @@ See `studio/README.md` for the full feature table. Key decisions:
 | `.ics` + Google Calendar links | Blocks the slot in the customer's and the owner's phone calendar without OAuth | Not live 2-way sync |
 | Customer booking page with the config in the URL | Online booking requests with zero backend | No live availability; the studio confirms on WhatsApp |
 | Double-entry accounting with auto-posting | The owner never has to "do accounts"; the CA gets a Day Book CSV and standard reports | GST is basic (single rate on bookings) |
+| Roles & permissions as data (permission keys) | The same keys drive the app UI and Postgres RLS, so moving to the cloud doesn't change behaviour | On one device a PIN is a convenience lock, not security |
+| Messaging provider switch (link → Cloud API → webhook) | Start free today; flip to automatic sending later without changing templates or rules | API modes need Meta approval (Cloud API) or a BSP account |
+| Documents as views over the books | Invoice, cash memo and receipt always equal their vouchers; nothing is entered twice | Credit notes not yet supported (cancel and re-issue instead) |
+| Prepaid packages as credits | One invoice at sale, ₹0 redemptions, credit returns on cancel: simple for staff and correct in the books | Partial refunds of unused sessions are manual (Journal) |
+| Integrity check + delete guards | "All data relatable": no orphan records, every amount matches its entry, safe auto-repair | Runs on demand (Settings → Data health), not continuously |
 
 ## 3. Phase 2: cloud and automation (≈ 3–5 weeks)
 
 **Stack:** Supabase (Postgres, Auth, Row-Level Security, Edge Functions, Storage). The PWA frontend stays the same: we swap `store.js` for a sync layer.
 
-1. **Multi-device sync and roles:** owner (everything), reception (bookings and payments), editor (editing queue only), accountant (read-only books).
+1. **Multi-device sync and roles:** the schema and RLS are written and tested (`supabase/migrations`, 113 SQL checks): tenants, roles, bookings, payments, documents, receipts, prepaid packages, ledgers and vouchers. Remaining: Supabase Auth (phone OTP), a sync layer replacing `store.js`, and a one-time import of the device data.
 2. **Live availability on the booking page.** The customer sees real free slots, pays the advance online, and the booking is confirmed automatically.
 3. **WhatsApp Business Cloud API** for automatic confirmation, T-1 reminder, payment-due nudges and "photos ready". Needs Meta Business verification and pre-approved message templates. Meta charges per message (check the current rate card).
 4. **Razorpay payment links and webhooks.** The advance link goes inside the WhatsApp message, and the booking is marked paid automatically (a Receipt voucher is posted).
@@ -57,6 +62,15 @@ See `studio/README.md` for the full feature table. Key decisions:
 | Desktop | Installed PWA (Chrome/Edge) | done | Works today for the shop counter PC |
 
 Until Phase 3, **"Add to Home Screen" gives an app icon on every phone today.**
+
+### Flutter option
+
+Flutter is a good fit for a **native** Android/iOS staff app later, not for replacing this PWA now:
+
+- **Keep the PWA for the MVP and the customer-facing pages.** It already installs everywhere, loads fast and is a single codebase with no build step. Flutter web pages load a big runtime first (CanvasKit, several MB), which is too heavy for a booking link opened from WhatsApp.
+- **Flutter mobile app in Phase 3** on the same Supabase backend (`supabase_flutter`): RLS, numbering and voucher triggers already live in the database, so a Flutter client gets identical rules for free. Gains: real push notifications, background sync, camera/gallery upload, biometric lock, store presence.
+- **If a Flutter web build is ever needed:** `flutter build web --wasm` for speed. Flutter's own service worker is deprecated, so add offline support yourself (e.g. Workbox), and add the manifest/icons as for any PWA.
+- **Effort:** about 6–10 weeks to reach parity with this MVP. That is why it belongs after the pilot proves the workflow.
 
 ## 5. If we turn this into a product for other studios (SaaS)
 

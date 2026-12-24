@@ -1,7 +1,7 @@
 // Local-first data store: in-memory state, persisted to IndexedDB (localStorage fallback).
 // Every collection is an array of plain objects with an `id`.
 
-export const COLLECTIONS = ['customers', 'packages', 'bookings', 'blocks', 'ledgers', 'vouchers', 'staff', 'leaves', 'payroll', 'audit', 'outbox'];
+export const COLLECTIONS = ['customers', 'packages', 'bookings', 'blocks', 'ledgers', 'vouchers', 'staff', 'leaves', 'payroll', 'audit', 'outbox', 'docs', 'plans'];
 
 const DB_NAME = 'studio-desk';
 const KV = 'kv';
@@ -118,6 +118,17 @@ export const DEFAULT_SETTINGS = {
   roles: [],          // filled with built-in roles by auth.ensureRoles()
   lastBackup: '',
   checklistDismissed: false,
+  theme: { accent: '#8e3b6b' }, // studio brand colour; dark mode & contrast are per device (js/theme.js)
+  docs: {
+    terms: 'Advance confirms your slot and is adjustable against a new date within 3 months.\nEdited photos are delivered on WhatsApp / Google Drive within the promised days.',
+    footer: 'Thank you for choosing us!',
+    signName: '',
+    estimateValidDays: 15,
+    showQr: true,
+  },
+  docPrefix: {},        // override EST / INV / CM / RCT
+  docSeq: {},           // running numbers per type and financial year, never reused
+  noShowUsesCredit: true, // a no-show uses up a prepaid package session
 };
 
 export const db = { settings: structuredClone(DEFAULT_SETTINGS) };
@@ -165,6 +176,8 @@ function mergeSettings(saved) {
   out.lunchBlock = { ...base.lunchBlock, ...(saved.lunchBlock || {}) };
   out.editBlock = { ...base.editBlock, ...(saved.editBlock || {}) };
   out.templates = { ...base.templates, ...(saved.templates || {}) };
+  out.docs = { ...base.docs, ...(saved.docs || {}) };
+  out.theme = { ...base.theme, ...(saved.theme || {}) };
   return out;
 }
 

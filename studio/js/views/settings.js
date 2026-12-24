@@ -11,8 +11,9 @@ import { lockNow } from '../lock.js';
 import { can, rbacOn, currentUser, audit } from '../auth.js';
 import { teamSectionHtml, wireTeam, myAccountHtml, wireMyAccount } from './team.js';
 import { messagingSectionHtml, wireMessaging } from './messagingSettings.js';
+import { appearanceHtml, wireAppearance, documentsSettingsHtml, wireDocumentsSettings, healthHtml, wireHealth } from './settingsExtra.js';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 const card = (id, icon, title, body, open = false) =>
@@ -105,10 +106,13 @@ export function settingsView(ctx) {
     ${S ? card('pricing', '💰', 'Pricing, advance, UPI & payroll', pricing, open === 'pricing') : ''}
     ${S ? card('messaging', '🤖', 'Messaging & automation (WhatsApp link / Business API)', messagingSectionHtml(), open === 'messaging') : ''}
     ${S ? card('templates', '💬', 'WhatsApp message templates', templates, open === 'templates') : ''}
+    ${S ? card('docs', '🧾', 'Invoices, receipts & numbering', documentsSettingsHtml(), open === 'docs') : ''}
     ${S ? card('link', '🔗', 'Customer booking link', link, open === 'link') : ''}
     ${T ? card('team', '🔐', 'Team & roles (staff logins, permissions)', teamSectionHtml(), open === 'team') : ''}
     ${S && !rbacOn() ? card('security', '🔒', 'App lock (PIN)', security, open === 'security') : ''}
     ${D ? card('backup', '💾', 'Backup, restore & export', backup, open === 'backup') : ''}
+    ${D ? card('health', '🩺', 'Data health check (links & accounts)', open === 'health' ? healthHtml() : '<div data-health-lazy><button class="btn" data-health-open>Run check</button></div>', open === 'health') : ''}
+    ${card('appearance', '🎨', 'Appearance (colour, dark mode, contrast)', appearanceHtml(), open === 'appearance')}
     ${card('install', '📲', 'Install on phone / computer', install, open === 'install')}
     ${!S && !T && !D ? '<p class="muted">Studio settings are managed by the owner.</p>' : ''}
     <p class="muted" style="text-align:center">Studio Desk v${APP_VERSION} · data on this device · <a href="#/help">Guide</a></p>
@@ -119,6 +123,13 @@ export function settingsView(ctx) {
   wireMyAccount(ctx.el);
   wireTeam(ctx.el);
   wireMessaging(ctx.el);
+  wireAppearance(ctx.el);
+  if (S) wireDocumentsSettings(ctx.el);
+  if (D) {
+    wireHealth(ctx.el);
+    const ho = ctx.el.querySelector('[data-health-open]');
+    if (ho) ho.onclick = () => { const box = ctx.el.querySelector('[data-health-lazy]'); box.outerHTML = healthHtml(); wireHealth(ctx.el); };
+  }
   if (S) wireStudioSettings(ctx);
   if (D) wireBackup(ctx);
   const inst = ctx.el.querySelector('[data-install]');
