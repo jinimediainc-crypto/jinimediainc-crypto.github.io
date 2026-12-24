@@ -17,7 +17,7 @@ export interface Env {
   WHATSAPP_PHONE_ID?: string;
   RELAY_KEY?: string;
   GRAPH_VERSION?: string;
-  ALLOWED_ORIGINS?: string; // comma separated, e.g. "https://you.github.io"; empty = any
+  ALLOWED_ORIGINS?: string; // comma separated, e.g. "https://miraclestudio.web.app"; empty = any
 }
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
