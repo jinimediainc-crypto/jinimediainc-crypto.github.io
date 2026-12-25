@@ -214,6 +214,25 @@ module.exports = {
   await page.waitForTimeout(250);
   await page.click('[data-accent="#8e3b6b"]');
   await page.waitForTimeout(250);
+  const low = await M(async () => {
+    const { contrast } = await __m('theme');
+    const hex = (rgb) => '#' + rgb.match(/\d+/g).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('');
+    const root = document.documentElement.dataset; const was = { theme: root.theme, contrast: root.contrast };
+    const box = document.createElement('div');
+    box.innerHTML = '<b class="btn btn-primary">x</b><b class="btn btn-danger">x</b><b class="btn btn-wa">x</b><b class="toast">x</b><b class="toast toast-err">x</b><i class="nav-badge">1</i><div class="checklist"><a class="done"><i class="tick">x</i></a></div>';
+    document.body.append(box);
+    const els = [...box.querySelectorAll('.btn, .toast, .nav-badge, .tick')]; els.forEach((e) => { e.style.transition = 'none'; });
+    const bad = [];
+    for (const theme of ['light', 'dark']) for (const more of ['', 'more']) {
+      root.theme = theme; root.contrast = more;
+      for (const e of els) { const c = getComputedStyle(e); const r = contrast(hex(c.color), hex(c.backgroundColor)); if (r < 4.5) bad.push(`${theme}${more && '+hc'} .${e.className.split(' ').pop()} ${r.toFixed(1)}:1`); }
+    }
+    box.remove(); for (const k in was) { if (was[k] === undefined) delete root[k]; else root[k] = was[k]; }
+    return bad;
+  });
+  assert(!low.length, `text on every solid colour ≥ 4.5:1 in all themes ${low.join(', ')}`);
+  const tabBadge = await M(() => { const b = document.querySelector('.tabbar [data-msgcount]'); const before = [b.hidden, b.textContent]; b.hidden = false; b.textContent = '99'; const r = b.getBoundingClientRect(); [b.hidden, b.textContent] = before; return { right: r.right, w: innerWidth, grey: !!b.closest('span') }; });
+  assert(tabBadge.right <= tabBadge.w && !tabBadge.grey, `message count badge fully on screen (${Math.round(tabBadge.right)} ≤ ${tabBadge.w}px)`);
 
   // ---------- data health: break links, auto-fix ----------
   step('data health: corrupt then fix');

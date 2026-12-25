@@ -15,7 +15,7 @@ import { messagingSectionHtml, wireMessaging } from './messaging.js';
 import { myAccountHtml, teamSectionHtml, wireMyAccount, wireTeam } from './team.js';
 import { WEEKDAYS } from '../../core/dates.js';
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.3.1';
 
 const card = (id, icon, title, body, open = false) =>
   `<details class="guide" id="s-${id}" ${open ? 'open' : ''}><summary><span>${icon}</span>${esc(title)}</summary><div class="g-body">${body}</div></details>`;

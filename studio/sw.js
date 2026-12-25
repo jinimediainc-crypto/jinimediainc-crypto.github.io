@@ -1,5 +1,5 @@
 // Offline-first service worker. Bump VERSION whenever app files change.
-const VERSION = 'studio-desk-v1.3.0';
+const VERSION = 'studio-desk-v1.3.1';
 const ASSETS = [
   './', 'index.html', 'book.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'css/base.css', 'css/calendar.css', 'css/components.css',

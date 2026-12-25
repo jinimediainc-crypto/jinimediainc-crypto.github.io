@@ -17,7 +17,7 @@
 #toast-root { position: fixed; left: 50%; bottom: calc(var(--tabbar-h) + var(--safe-b) + 14px); transform: translateX(-50%); z-index: 200; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; width: max-content; max-width: 92vw; }
 .toast { background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-weight: 600; font-size: 14px; opacity: 0; transform: translateY(8px); transition: all .25s; box-shadow: var(--shadow); pointer-events: auto; }
 .toast.show { opacity: 1; transform: none; }
-.toast-err { background: var(--danger); color: #fff; }
+.toast-err { background: var(--danger); color: var(--on-status); }
 .toast-action .btn { margin-left: 8px; }
 @media (min-width: 960px) { #toast-root { bottom: 24px; } }
 

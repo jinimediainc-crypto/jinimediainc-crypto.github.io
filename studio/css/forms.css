@@ -7,9 +7,9 @@
 .btn-primary:hover { background: var(--primary-hover); }
 .btn-soft { background: var(--primary-soft); border-color: transparent; color: var(--primary); }
 .btn-ghost { background: transparent; }
-.btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn-danger { background: var(--danger); border-color: var(--danger); color: var(--on-status); }
 .btn-danger-ghost { color: var(--danger); background: transparent; }
-.btn-wa { background: #1f9d55; border-color: #1f9d55; color: #fff; }
+.btn-wa { background: #157a41; border-color: #157a41; color: #fff; }
 .btn-wa:hover { background: #1a8748; }
 .btn-sm { min-height: 34px; padding: 0 12px; font-size: 13.5px; border-radius: 10px; }
 .btn-block { width: 100%; }

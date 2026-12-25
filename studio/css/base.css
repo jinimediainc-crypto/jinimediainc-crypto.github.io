@@ -17,6 +17,7 @@
   --warn-soft: #fff2dc;
   --danger: #b42318;
   --danger-soft: #fde8e8;
+  --on-status: #ffffff; /* text on solid --ok / --danger; dark themes use light status colours, so it flips */
   --info: #1e5ba8;
   --info-soft: #e6f0fb;
   --radius: 14px;
@@ -31,7 +32,7 @@
 :root[data-theme="dark"] {
   --bg: #17121a; --surface: #211a24; --surface-2: #2a2230; --ink: #f3edf2; --muted: #b3a8b4; --line: #382e3d;
   --primary: #d98ab8; --primary-hover: #e7a4cb; --primary-ink: #2a0f1f; --primary-soft: #3a2433;
-  --ok: #63d3a0; --ok-soft: #173327; --warn: #f0b85a; --warn-soft: #3a2c12; --danger: #ff8a80; --danger-soft: #3d1d1d;
+  --ok: #63d3a0; --ok-soft: #173327; --warn: #f0b85a; --warn-soft: #3a2c12; --danger: #ff8a80; --danger-soft: #3d1d1d; --on-status: #1f0b0b;
   --info: #8ab8f0; --info-soft: #1b2a3d; --shadow: 0 1px 2px rgba(0,0,0,.3);
   color-scheme: dark;
 }
