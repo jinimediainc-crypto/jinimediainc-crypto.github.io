@@ -76,6 +76,9 @@ async function runSpec(browser, base, file, results) {
   console.log(`\n━━ ${name}: ${spec.title || ''}`);
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, serviceWorkers: spec.serviceWorkers ? 'allow' : 'block' });
   const page = await ctx.newPage();
+  // E2E_CPU_THROTTLE=4 slows the page like a busy CI runner – use it to shake out timing bugs
+  const throttle = Number(process.env.E2E_CPU_THROTTLE || 0);
+  if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle });
   const errors = [];
   const ignore = spec.ignoreConsole || [];
   page.on('console', (m) => { if (m.type() === 'error' && !ignore.some((s) => m.text().includes(s))) errors.push('console: ' + m.text()); });
@@ -86,7 +89,13 @@ async function runSpec(browser, base, file, results) {
   }, Object.fromEntries(Object.entries(MODULES).map(([k, v]) => [k, `/${v}`])));
   const t = makeT({ page, ctx, base, spec: name, results });
   const limit = (spec.timeoutSec || 180) * 1000;
-  try { await Promise.race([spec.run(t), new Promise((_, rej) => setTimeout(() => rej(new Error(`timed out after ${limit / 1000}s`)), limit))]); } catch (e) { results.failures.push(`${name}: crashed: ${e.message.split('\n')[0]}`); console.log('  💥', e.message.split('\n').slice(0, 3).join(' ')); }
+  try { await Promise.race([spec.run(t), new Promise((_, rej) => setTimeout(() => rej(new Error(`timed out after ${limit / 1000}s`)), limit))]); } catch (e) {
+    results.failures.push(`${name}: crashed: ${e.message.split('\n')[0]}`);
+    console.log('  💥', e.message.split('\n').slice(0, 20).join('\n     ')); // Playwright's call log says why an action waited
+    // what was on screen when it broke (CI uploads tests/e2e/.out as an artifact)
+    await page.screenshot({ path: path.join(OUT, name, 'crash.png'), fullPage: true }).catch(() => {});
+    console.log(`  📸 ${path.relative(process.cwd(), path.join(OUT, name, 'crash.png'))}`);
+  }
   for (const e of errors) results.failures.push(`${name}: ${e}`);
   await ctx.close();
 }
