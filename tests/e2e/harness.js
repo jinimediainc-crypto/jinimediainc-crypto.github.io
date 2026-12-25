@@ -21,7 +21,13 @@ function makeT({ page, ctx, base, spec, results }) {
       if (cond) { results.passed++; console.log('  ✓', msg); } else { results.failures.push(`${spec}: ${msg}`); console.log('  ❌', msg); }
     },
     async shot(name, full = false) { await page.waitForTimeout(250); await page.screenshot({ path: path.join(dir, `${name}.png`), fullPage: full }); },
-    async closeSheets() { await page.evaluate(() => document.querySelectorAll('.sheet-wrap').forEach((w) => w._close && w._close())); await page.waitForTimeout(250); },
+    /** Close open sheets. After saving a booking pass { expected: true }: the send sheet opens a moment AFTER the
+     *  booking screen, so closing straight away can miss it and leave it covering the next click. */
+    async closeSheets({ expected = false } = {}) {
+      if (expected) await page.waitForSelector('.sheet-wrap.open');
+      await page.evaluate(() => document.querySelectorAll('.sheet-wrap').forEach((w) => w._close && w._close()));
+      await page.waitForFunction(() => !document.querySelector('.sheet-wrap'));
+    },
     M: (fn, arg) => page.evaluate(fn, arg),
     async goto(hash) { await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForTimeout(400); },
     async widthOk(name) { const w = await page.evaluate(() => document.documentElement.scrollWidth); t.assert(w <= page.viewportSize().width + 1, `${name}: no horizontal scroll (${w}px)`); },
@@ -89,13 +95,15 @@ async function runSpec(browser, base, file, results) {
   }, Object.fromEntries(Object.entries(MODULES).map(([k, v]) => [k, `/${v}`])));
   const t = makeT({ page, ctx, base, spec: name, results });
   const limit = (spec.timeoutSec || 180) * 1000;
-  try { await Promise.race([spec.run(t), new Promise((_, rej) => setTimeout(() => rej(new Error(`timed out after ${limit / 1000}s`)), limit))]); } catch (e) {
+  let timer;
+  const timeout = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`timed out after ${limit / 1000}s`)), limit); });
+  try { await Promise.race([spec.run(t), timeout]); } catch (e) {
     results.failures.push(`${name}: crashed: ${e.message.split('\n')[0]}`);
     console.log('  💥', e.message.split('\n').slice(0, 20).join('\n     ')); // Playwright's call log says why an action waited
     // what was on screen when it broke (CI uploads tests/e2e/.out as an artifact)
     await page.screenshot({ path: path.join(OUT, name, 'crash.png'), fullPage: true }).catch(() => {});
     console.log(`  📸 ${path.relative(process.cwd(), path.join(OUT, name, 'crash.png'))}`);
-  }
+  } finally { clearTimeout(timer); } // or the process idles until the limit
   for (const e of errors) results.failures.push(`${name}: ${e}`);
   await ctx.close();
 }

@@ -59,7 +59,7 @@ module.exports = {
   await (await page.$$('.slot:not(.busy)'))[1].click();
   await page.click('[data-form] button.btn-primary');
   await page.waitForSelector('.kv');
-  await closeSheets();
+  await closeSheets({ expected: true });
   const est = await M(async (id) => { const { db } = await __m('store'); const e = db.docs.find((d) => d.id === id); const b = db.bookings.find((x) => x.id === e.bookingId); return { status: e.status, bno: b?.no, addons: b?.addons }; }, estId);
   assert(est.status === 'converted' && est.bno && est.addons === 3500, `estimate converted and linked to ${est.bno}`);
 
@@ -123,7 +123,7 @@ module.exports = {
   await (await page.$$('.slot:not(.busy)'))[3].click();
   await page.click('[data-form] button.btn-primary');
   await page.waitForSelector('.kv');
-  await closeSheets();
+  await closeSheets({ expected: true });
   const rb = await M(async (pid) => { const { db } = await __m('store'); const { computeAmounts } = await __m('bookings'); const b = db.bookings.filter((x) => x.planId === pid).pop(); return { id: b.id, total: computeAmounts(b).total, voucher: b.salesVoucherId || null, photos: b.photos, incl: b.photosIncluded, base: b.basePrice, addons: b.addons }; }, plan.id);
   assert(rb.total === 0 && !rb.voucher, `redeemed booking is ₹0 with no second Sales entry (${JSON.stringify(rb)})`);
   assert(await page.isVisible('a.badge:has-text("Prepaid 1/12")'), 'booking shows “Prepaid 1/12”');

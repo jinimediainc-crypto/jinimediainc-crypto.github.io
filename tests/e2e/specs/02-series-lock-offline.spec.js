@@ -17,7 +17,7 @@ module.exports = {
     await page.locator('.slot:not(.busy)').nth(2).click();
     await page.click('[data-form] button.btn-primary');
     await page.waitForSelector('.kv');
-    await closeSheets();
+    await closeSheets({ expected: true });
     const stats = await M(async () => {
       const { db } = await __m('store'); const { computeAmounts } = await __m('bookings');
       return { n: db.bookings.length, first: computeAmounts(db.bookings[0]).total, rest: db.bookings.slice(1).every((b) => computeAmounts(b).total === 0), sales: db.vouchers.filter((x) => x.type === 'Sales').length };
