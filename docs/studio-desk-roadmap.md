@@ -4,7 +4,7 @@
 
 ## TL;DR
 
-- **The MVP is a local-first PWA** in `/studio/`. It's hosted free on Firebase Hosting (https://miraclestudio.web.app), installs on Android, iPhone and desktop, works offline, and needs no app-store approval. It covers bookings with time blocking, WhatsApp and calendar notifications, packages (per photo / monthly / festival), payments with UPI QR, Tally-style accounts, HR, leave and payroll, settings and an in-app guide.
+- **The MVP is a local-first PWA** in `/studio/`. It's hosted on Vercel for the MVP (https://miraclestudio.vercel.app; Firebase Hosting is configured as the free-for-business alternative), installs on Android, iPhone and desktop, works offline, and needs no app-store approval. It covers bookings with time blocking, WhatsApp and calendar notifications, packages (per photo / monthly / festival), payments with UPI QR, Tally-style accounts, HR, leave and payroll, settings and an in-app guide.
 - **Pilot it for 2 weeks** at the studio on one main device. Collect feedback on the booking flow and the messages.
 - **Phase 2: cloud** (Supabase). Adds multi-device sync, staff logins, live availability on the booking page, automatic WhatsApp messages, Razorpay payment links and Google Calendar 2-way sync.
 - **Phase 3: store apps.** Android via a Trusted Web Activity (same code, fastest route). iOS via Capacitor, with native features added so Apple accepts it.
@@ -83,7 +83,7 @@ Flutter is a good fit for a **native** Android/iOS staff app later, not for repl
 
 | Week | Milestone |
 |---|---|
-| 0 | MVP live on Firebase Hosting (miraclestudio.web.app); owner installs it on the shop phone and own phone; sample data explored, real packages entered |
+| 0 | MVP live on Vercel (miraclestudio.vercel.app); owner installs it on the shop phone and own phone; sample data explored, real packages entered |
 | 1–2 | Pilot: real bookings, weekly backup habit, collect feedback |
 | 3–4 | Fix pilot feedback; start Phase 2 (Supabase schema, auth, sync) |
 | 5–7 | WhatsApp API + Razorpay + live-availability booking page |
@@ -96,7 +96,7 @@ Flutter is a good fit for a **native** Android/iOS staff app later, not for repl
 - **Data loss on a single device:** mitigated by backup reminders on Home. Removed in Phase 2 by cloud sync.
 - **WhatsApp API approval time and cost:** keep click-to-chat as a fallback forever.
 - **Pricing and GST:** confirm with the studio's CA whether GST registration applies and how to bill packages.
-- **Domain:** a custom domain (e.g. `book.<studioname>.in`) looks more trustworthy on the customer booking link. Firebase Hosting supports custom domains with free HTTPS (Hosting → Add custom domain).
+- **Domain:** a custom domain (e.g. `book.<studioname>.in`) looks more trustworthy on the customer booking link. Vercel and Firebase Hosting both add custom domains with free HTTPS – set it up before real use so the address never changes.
 
 ## 8. Pilot checklist for the studio owner
 

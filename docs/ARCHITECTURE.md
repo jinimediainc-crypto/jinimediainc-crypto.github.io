@@ -1,7 +1,7 @@
 # Studio Desk – architecture and house rules
 
 Studio Desk is an installable web app (PWA) with **no build step**: the files in `studio/` are exactly what
-Firebase Hosting serves at https://miraclestudio.web.app. Plain ES modules, plain CSS, IndexedDB on the device.
+Vercel (MVP, https://miraclestudio.vercel.app) or Firebase Hosting serves at the site root. Plain ES modules, plain CSS, IndexedDB on the device.
 
 This page says where code goes and which rules keep it small. `npm run check` enforces the rules on every
 commit and in CI, so you find out in seconds, not in review.
@@ -102,7 +102,7 @@ The inline-style budget only goes down: when you remove some, the check tells yo
 `allowDuplicateSelectors` there – with a reason in the commit message.
 
 CI (`.github/workflows/studio.yml`) runs check, lint, relay tests, e2e and the SQL/RLS tests on every push and
-pull request, deploys `main` to https://miraclestudio.web.app and posts a preview link on pull requests.
+pull request, deploys `main` to Firebase when its secret is set and posts preview links; Vercel deploys on its own from its Git integration.
 Firebase's `predeploy` and Vercel's `buildCommand` both run `node tools/check.js`, so no deploy can ship a broken tree.
 
 ## Checklist for a change

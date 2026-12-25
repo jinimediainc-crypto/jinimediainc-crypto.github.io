@@ -247,6 +247,17 @@ for (const name of ['firebase.json', 'vercel.json']) {
   }
 }
 
+// 9. GitHub Pages (this repo is a github.io site) publishes only what is meant to be public there
+const pagesCfg = path.join(REPO, '_config.yml');
+if (fs.existsSync(pagesCfg)) {
+  const excluded = [...read(pagesCfg).matchAll(/^\s*-\s*(\S+)\s*$/gm)].map((m) => m[1].replace(/\/$/, ''));
+  const publish = CFG.pagesPublish || [];
+  for (const name of fs.readdirSync(REPO)) {
+    if (name.startsWith('.') || name.startsWith('_') || publish.includes(name) || excluded.includes(name)) continue;
+    fail('pages', `"${name}" at the repo root would be published on GitHub Pages – add it to the exclude list in _config.yml`);
+  }
+}
+
 // ---------------------------------------------------------------- report
 for (const w of warnings) console.log('⚠️  ' + w);
 if (problems.length) {

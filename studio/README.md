@@ -2,8 +2,8 @@
 
 A local-first Progressive Web App that runs a photo studio from one screen. It installs on Android, iPhone and desktop, and it works offline.
 
-**Live URL (Firebase Hosting):** `https://miraclestudio.web.app/`
-**Customer booking page:** `https://miraclestudio.web.app/book.html` (the app generates the full link with the studio's details: Settings → Customer booking link)
+**Live URL (MVP on Vercel):** `https://miraclestudio.vercel.app/` (the production domain Vercel gives the project)
+**Customer booking page:** `https://miraclestudio.vercel.app/book.html` (the app generates the full link with the studio's details: Settings → Customer booking link)
 
 Developers: read [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) first – where code goes, the reuse catalogue and the checks that keep it tidy.
 
@@ -30,7 +30,7 @@ Developers: read [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) first – whe
 
 ## Run it locally on Windows (keeps C: free)
 
-The app itself has **no build step**. Node.js 22+ is only needed for the dev server, checks and tests.
+The app itself has **no build step**. Node.js 24 LTS is only needed for the dev server, checks and tests (Vercel and CI use the same version).
 
 ```bat
 D:
@@ -57,35 +57,37 @@ Then open `http://localhost:8080/`. `npm run dev` serves `studio/` with the same
 | `npm test` | check + lint + relay tests + end-to-end tests |
 | `npm run test:visual` | screenshot every screen; compare two runs |
 | `npm run bump` | new version in `sw.js`, the app and `package.json` (installed apps then update) |
-| `npm run deploy` | deploy to Firebase Hosting |
+| `npm run deploy:vercel` / `npm run deploy` | deploy by hand to Vercel / Firebase Hosting |
 
-## Deploy (Firebase Hosting → miraclestudio.web.app)
+## Deploy – Vercel (MVP)
 
-`firebase.json` serves `studio/` at the site root with security headers, and runs `node tools/check.js` before every deploy.
+`vercel.json` serves `studio/` at the site root: no install, no build step, the same `node tools/check.js` gate before every deploy, and the same security and cache headers as `firebase.json` (`npm run test:hosting` proves it for every file). Checked with Vercel's own CLI (`vercel build`): the output is exactly the app's files, and all end-to-end tests pass against it.
 
-**One-time setup**
+**One-time setup (5 minutes)**
+1. [vercel.com](https://vercel.com) → sign in with GitHub → **Add New → Project** → import `jinimediainc-crypto.github.io`.
+2. Project name `miraclestudio` (gives `miraclestudio.vercel.app` if free). Framework Preset: *Other*. Leave Root Directory, Build and Output settings empty – `vercel.json` sets them. **Deploy**.
+3. From then on: push to `main` → production; any other branch or pull request → a preview link.
+
+**Know before go-live**
+- **One address only.** Open and install the app only from the production domain. Preview links and the auto-generated `…-xyz.vercel.app` URLs need a Vercel login (Vercel's default *Standard Protection*), so a booking link made from one would not open for customers. The app's data stays in the browser per address, so changing address later means Backup → Restore on every device. Best long-term: a custom domain (e.g. `app.<studio>.in`, Vercel → Project → Domains); then you can change host without touching data.
+- **Plan.** Vercel's free *Hobby* plan is for personal, non-commercial use. Fine for building and trying the MVP; move to **Pro** (or to Firebase, free for business use – below) before the studio runs on it.
+- **WhatsApp relay:** set its `ALLOWED_ORIGINS` to the production address.
+- GitHub Pages for this repo keeps publishing only `app-ads.txt` (`_config.yml`), so the app has no second public address there.
+
+## Deploy – Firebase Hosting (alternative, free for business use)
+
+`firebase.json` serves the same folder with the same headers and runs the same check before every deploy.
+
 1. In the [Firebase console](https://console.firebase.google.com) create (or open) the project and its Hosting site `miraclestudio`. If the project ID is not `miraclestudio`, change it in `.firebaserc` and in `.github/workflows/studio.yml`.
-2. Deploy by hand: `npx firebase-tools login`, then `npm run deploy`.
-3. Or let GitHub deploy: run `npx firebase-tools init hosting:github` (it creates a service account and stores it as a GitHub secret), name the secret `FIREBASE_SERVICE_ACCOUNT_MIRACLESTUDIO`. From then on every push to `main` that passes the tests goes live, and every pull request gets a 7-day preview link.
-
-### Alternative: Vercel
-
-`vercel.json` is ready: same folder, same security and cache headers (`npm run test:hosting` proves they match `firebase.json` for every file), and the build runs the same `node tools/check.js` gate. Nothing to install, no build step.
-
-1. On [vercel.com](https://vercel.com) → **Add New → Project** → import this GitHub repository. Leave Framework = *Other*; `vercel.json` sets the rest. Name the project `miraclestudio` to get `miraclestudio.vercel.app` (if the name is free).
-2. Every push then deploys: `main` → production, other branches and pull requests → preview links. No GitHub secret needed. (Or deploy by hand: `npm run deploy:vercel`.)
-3. **Plan:** Vercel's free *Hobby* plan is for personal, non-commercial use only. A studio's business app needs **Pro** (paid, per team member). Firebase's free plan has no such limit, which is why Firebase stays the default.
-
-Pick **one** address for real use – the app's data stays in the browser per address, so changing address later means Backup/Restore on every device. Best: a custom domain (e.g. `app.<studio>.in`) pointed at either host; then you can switch hosts any time without touching the data.
-
-**Moving from the old GitHub Pages address:** data lives in each browser per web address, so on every device open the old app → Settings → Backup, then the new address → Settings → Restore. If the WhatsApp relay is in use, set its `ALLOWED_ORIGINS` to `https://miraclestudio.web.app`.
+2. Deploy by hand: `npx firebase-tools login`, then `npm run deploy` → `https://miraclestudio.web.app`.
+3. Or let GitHub deploy: run `npx firebase-tools init hosting:github` and name the secret `FIREBASE_SERVICE_ACCOUNT_MIRACLESTUDIO`. Every push to `main` that passes the tests then goes live, and pull requests get 7-day preview links. Without the secret the workflow skips this step.
 
 **When you change app files:** run `npm run bump` (the pre-commit hook insists). Installed apps then show an "Update" toast.
 
 ## Project structure
 
 ```
-studio/                 served at https://miraclestudio.web.app/ (no build step)
+studio/                 served at the site root (Vercel or Firebase; no build step)
   index.html            app shell (sidebar on desktop, tab bar on mobile)
   book.html             public customer booking-request page
   manifest.webmanifest  PWA manifest (name, icons, shortcuts)

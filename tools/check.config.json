@@ -15,5 +15,6 @@
   "allowDuplicateSelectors": [],
   "cloneMinTokens": 50,
   "maxModuleLines": 450,
-  "inlineStyleBudget": 62
+  "inlineStyleBudget": 62,
+  "pagesPublish": ["app-ads.txt"]
 }
