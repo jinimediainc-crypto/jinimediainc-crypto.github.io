@@ -1,6 +1,0 @@
-# Files the Vercel CLI must not upload (Git deploys use the repository as committed)
-node_modules
-.firebase
-tests/e2e/.out
-tests/visual/.out
-*.log

@@ -1,6 +1,0 @@
-node_modules/
-tests/e2e/.out/
-.firebase/
-firebase-debug.log
-*.log
-tests/visual/.out/
